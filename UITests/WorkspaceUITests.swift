@@ -129,11 +129,12 @@ final class WorkspaceUITests: XCTestCase {
         let before = handle.frame
         // Chwytamy przy samej krawędzi uchwytu, a nie na środku linii.
         let start = handle.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.3))
-        start.press(forDuration: 0.2, thenDragTo: start.withOffset(CGVector(dx: -60, dy: 0)))
+        // `press` na macOS 27 nie wysyła zdarzeń myszy.
+        start.click(forDuration: 0.2, thenDragTo: start.withOffset(CGVector(dx: -60, dy: 0)))
         XCTAssertLessThan(handle.frame.midX, before.midX - 10)
         attachScreenshot("po zmianie podziału")
         let back = handle.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.3))
-        back.press(forDuration: 0.2, thenDragTo: back.withOffset(CGVector(dx: before.midX - handle.frame.midX, dy: 0)))
+        back.click(forDuration: 0.2, thenDragTo: back.withOffset(CGVector(dx: before.midX - handle.frame.midX, dy: 0)))
     }
 
     /// Czy okno przy tym nie mignęło, sprawdza potem `Scripts/check-window-log.sh`.

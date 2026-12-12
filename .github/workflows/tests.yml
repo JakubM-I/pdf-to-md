@@ -32,7 +32,7 @@ jobs:
       - name: Testy interfejsu
         run: make uitest
       - name: Okno zostaje otwarte przy plikach z Findera
-        if: matrix.runner == 'xcode-27'
+        if: ${{ !cancelled() && matrix.runner == 'xcode-27' }}
         run: Scripts/check-window-log.sh
       - name: Wyeksportowane pliki
         run: |
