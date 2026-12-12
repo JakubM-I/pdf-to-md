@@ -11,7 +11,10 @@ struct PDFToMarkdownApp: App {
             ContentView()
                 .environment(model)
                 .frame(minWidth: 1000, minHeight: 560)
+                // Pliki z Findera obsługuje otwarte okno. Bez tego SwiftUI zamyka je i otwiera od nowa.
+                .handlesExternalEvents(preferring: ["*"], allowing: ["*"])
         }
+        .handlesExternalEvents(matching: [])
         .defaultWindowPlacement { _, context in
             // Na małym ekranie okno ma się zmieścić w całości.
             let available = context.defaultDisplay.visibleRect.size
