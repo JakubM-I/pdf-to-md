@@ -6,19 +6,38 @@ import PDFKit
 public struct PDFKitTextEngine: ConversionEngine {
     public init() {}
 
-    public func convert(_ fileURL: URL, options: ConversionOptions) async throws -> ConversionResult {
+    public func convert(
+        _ fileURL: URL,
+        options: ConversionOptions,
+        password: String?,
+        onProgress: @Sendable (_ completed: Int, _ total: Int) -> Void
+    ) async throws -> ConversionResult {
         guard let document = PDFDocument(url: fileURL) else {
             throw ConversionError.cannotOpenDocument(fileURL)
         }
-        guard !document.isLocked else {
-            throw ConversionError.documentIsLocked
+        if document.isLocked {
+            guard let password else { throw ConversionError.documentIsLocked }
+            guard document.unlock(withPassword: password) else { throw ConversionError.wrongPassword }
         }
 
-        let pages = (0..<document.pageCount).compactMap { document.page(at: $0)?.string }
-        let markdown = pages
-            .map { TextCleanup.apply(to: $0, options: options) }
-            .joined(separator: "\n\n")
+        let indices = options.pages.resolved(pageCount: document.pageCount)
+        // Paginę widać dopiero na tle całego dokumentu, więc przy jej usuwaniu
+        // czytamy wszystkie strony, także te spoza wybranego zakresu.
+        let indicesToRead = options.removeHeadersAndFooters ? Array(0..<document.pageCount) : indices
+        var texts: [Int: String] = [:]
+        for (position, index) in indicesToRead.enumerated() {
+            try Task.checkCancellation()
+            texts[index] = autoreleasepool { document.page(at: index)?.string } ?? ""
+            onProgress(position + 1, indicesToRead.count)
+        }
 
-        return ConversionResult(markdown: markdown, pageCount: document.pageCount)
+        if options.removeHeadersAndFooters {
+            let cleaned = RunningHeaders.remove(from: indicesToRead.map { texts[$0] ?? "" })
+            texts = Dictionary(uniqueKeysWithValues: zip(indicesToRead, cleaned))
+        }
+
+        return ConversionResult(pages: indices.map {
+            ConvertedPage(index: $0, markdown: TextCleanup.apply(to: texts[$0] ?? "", options: options))
+        })
     }
 }

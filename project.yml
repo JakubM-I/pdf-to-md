@@ -4,6 +4,7 @@ options:
   deploymentTarget:
     macOS: "26.0"
   createIntermediateGroups: true
+  developmentLanguage: pl
 
 settings:
   base:
@@ -27,7 +28,14 @@ targets:
       path: App/Info.plist
       properties:
         CFBundleDisplayName: PDF to Markdown
+        CFBundleDevelopmentRegion: pl
+        CFBundleLocalizations: [pl]
         LSApplicationCategoryType: public.app-category.productivity
+        CFBundleDocumentTypes:
+          - CFBundleTypeName: PDF
+            CFBundleTypeRole: Viewer
+            LSHandlerRank: Alternate
+            LSItemContentTypes: [com.adobe.pdf]
     entitlements:
       path: App/PDFToMarkdown.entitlements
       properties:
