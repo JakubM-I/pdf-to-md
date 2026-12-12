@@ -8,24 +8,40 @@ public enum RunningHeaders {
 
     public static func remove(from pages: [String]) -> [String] {
         let pageLines = pages.map { $0.components(separatedBy: .newlines) }
-        let top = repeatedKeys(in: pageLines, edge: topEdge)
-        let bottom = repeatedKeys(in: pageLines, edge: bottomEdge)
-
+        let removed = runningLines(in: Array(pageLines.enumerated()))
         return pageLines.enumerated().map { page, lines in
-            let removed = Set(
-                topEdge(lines).filter { top.contains(key(for: lines[$0], page: page)) }
-                    + bottomEdge(lines).filter { bottom.contains(key(for: lines[$0], page: page)) }
-            )
-            return lines.enumerated()
-                .filter { !removed.contains($0.offset) }
+            lines.enumerated()
+                .filter { removed[page]?.contains($0.offset) != true }
                 .map(\.element)
                 .joined(separator: "\n")
         }
     }
 
-    private static func repeatedKeys(in pages: [[String]], edge: ([String]) -> [Int]) -> Set<String> {
+    /// Wersja dla linii z położeniem: o kolejności decyduje miejsce na stronie, a nie zapis w pliku.
+    static func remove(from pages: [Int: [TextLine]]) -> [Int: [TextLine]] {
+        let rows = pages.mapValues { PageLayout.rows(of: $0) }
+        let removed = runningLines(in: rows.map { page, rows in
+            (offset: page, element: rows.map { $0.map(\.text).joined(separator: " ") })
+        })
+        return Dictionary(uniqueKeysWithValues: rows.map { page, rows in
+            (page, rows.enumerated().filter { removed[page]?.contains($0.offset) != true }.flatMap(\.element))
+        })
+    }
+
+    private static func runningLines(in pages: [(offset: Int, element: [String])]) -> [Int: Set<Int>] {
+        let top = repeatedKeys(in: pages, edge: topEdge)
+        let bottom = repeatedKeys(in: pages, edge: bottomEdge)
+        return Dictionary(uniqueKeysWithValues: pages.map { page, lines in
+            (page, Set(
+                topEdge(lines).filter { top.contains(key(for: lines[$0], page: page)) }
+                    + bottomEdge(lines).filter { bottom.contains(key(for: lines[$0], page: page)) }
+            ))
+        })
+    }
+
+    private static func repeatedKeys(in pages: [(offset: Int, element: [String])], edge: ([String]) -> [Int]) -> Set<String> {
         var counts: [String: Int] = [:]
-        for (page, lines) in pages.enumerated() {
+        for (page, lines) in pages {
             for key in Set(edge(lines).map { key(for: lines[$0], page: page) }) {
                 counts[key, default: 0] += 1
             }

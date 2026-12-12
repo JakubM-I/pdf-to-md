@@ -5,6 +5,9 @@ import Foundation
 /// Aplikacja zna tylko ten protokół, więc implementację (PDFKit, Vision,
 /// Foundation Models albo zewnętrzny proces) można wymienić bez zmian w UI.
 public protocol ConversionEngine: Sendable {
+    /// Przygotowuje silnik z wyprzedzeniem, np. wczytuje model. Można pominąć.
+    func prepare() async
+
     /// - Parameters:
     ///   - password: hasło do chronionego dokumentu albo `nil`.
     ///   - onProgress: wywoływane po każdej stronie z liczbą stron gotowych i wszystkich.
@@ -17,12 +20,22 @@ public protocol ConversionEngine: Sendable {
 }
 
 extension ConversionEngine {
+    public func prepare() async {}
+
     public func convert(_ fileURL: URL, options: ConversionOptions) async throws -> ConversionResult {
         try await convert(fileURL, options: options, password: nil, onProgress: { _, _ in })
     }
 }
 
 public struct ConversionOptions: Sendable, Equatable {
+    /// Odczytywanie tekstu z obrazu strony.
+    public enum OCRMode: Sendable, CaseIterable {
+        /// Tylko na stronach bez warstwy tekstowej.
+        case automatic
+        case always
+        case never
+    }
+
     /// Strony do konwersji.
     public var pages: PageSelection
     /// Usuwanie nagłówków, stopek i numerów powtarzających się na kolejnych stronach.
@@ -31,17 +44,20 @@ public struct ConversionOptions: Sendable, Equatable {
     public var joinHyphenatedWords: Bool
     /// Zamiana twardych złamań linii wewnątrz akapitu na spacje.
     public var unwrapHardLineBreaks: Bool
+    public var ocr: OCRMode
 
     public init(
         pages: PageSelection = .all,
         removeHeadersAndFooters: Bool = true,
         joinHyphenatedWords: Bool = true,
-        unwrapHardLineBreaks: Bool = true
+        unwrapHardLineBreaks: Bool = true,
+        ocr: OCRMode = .automatic
     ) {
         self.pages = pages
         self.removeHeadersAndFooters = removeHeadersAndFooters
         self.joinHyphenatedWords = joinHyphenatedWords
         self.unwrapHardLineBreaks = unwrapHardLineBreaks
+        self.ocr = ocr
     }
 }
 

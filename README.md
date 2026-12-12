@@ -53,6 +53,6 @@ Aplikacja korzysta tylko z protokołu `ConversionEngine`. Implementacje:
 
 | Silnik | Status | Opis |
 | --- | --- | --- |
-| `PDFKitTextEngine` | jest | Tekst warstwy PDF i porządkowanie (usuwanie nagłówków i stopek, łączenie wyrazów przeniesionych łącznikiem, scalanie linii). Nie rozpoznaje akapitów, nagłówków ani tabel |
-| Vision | planowany | OCR skanów, rozpoznawanie struktury dokumentu (akapity, listy, tabele) |
+| `VisionEngine` | domyślny | Vision rozpoznaje układ strony (akapity, listy, proste tabele, kolumny), a tekst pochodzi z warstwy PDF albo, w skanach, z OCR. Poziomy nagłówków wynikają z rozmiarów pisma |
+| `PDFKitTextEngine` | punkt odniesienia | Sam tekst warstwy PDF i porządkowanie, bez rozpoznawania struktury |
 | Foundation Models | planowany | Lokalny model do korekty nagłówków i opisów obrazów |

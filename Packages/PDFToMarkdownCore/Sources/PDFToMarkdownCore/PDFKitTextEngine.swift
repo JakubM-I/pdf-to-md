@@ -12,13 +12,7 @@ public struct PDFKitTextEngine: ConversionEngine {
         password: String?,
         onProgress: @Sendable (_ completed: Int, _ total: Int) -> Void
     ) async throws -> ConversionResult {
-        guard let document = PDFDocument(url: fileURL) else {
-            throw ConversionError.cannotOpenDocument(fileURL)
-        }
-        if document.isLocked {
-            guard let password else { throw ConversionError.documentIsLocked }
-            guard document.unlock(withPassword: password) else { throw ConversionError.wrongPassword }
-        }
+        let document = try PDFDocument.open(fileURL, password: password)
 
         let indices = options.pages.resolved(pageCount: document.pageCount)
         // Paginę widać dopiero na tle całego dokumentu, więc przy jej usuwaniu

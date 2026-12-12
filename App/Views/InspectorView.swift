@@ -38,15 +38,28 @@ struct InspectorView: View {
                 Toggle("Scalaj linie w akapity", isOn: option(\.unwrapHardLineBreaks))
             }
 
-            // Silnik nie rozpoznaje jeszcze układu strony, więc te opcje tylko pokazują docelowy układ.
+            Section {
+                Picker("OCR", selection: option(\.ocr)) {
+                    Text("Automatycznie").tag(ConversionOptions.OCRMode.automatic)
+                    Text("Zawsze").tag(ConversionOptions.OCRMode.always)
+                    Text("Nigdy").tag(ConversionOptions.OCRMode.never)
+                }
+            } header: {
+                Text("Skany")
+            } footer: {
+                Text("Automatycznie: tylko strony bez tekstu. Wybierz Zawsze, gdy tekst w pliku jest uszkodzony.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+
+            // Wyboru jeszcze nie ma, więc te opcje tylko pokazują docelowy układ.
             Section {
                 LabeledContent("Tabele", value: "Markdown")
                 LabeledContent("Obrazy", value: "Zapis w _assets")
-                LabeledContent("OCR", value: "Automatycznie")
             } header: {
-                Text("Tabele, obrazy i skany")
+                Text("Tabele i obrazy")
             } footer: {
-                Text("Jeszcze niedostępne. Na razie konwertowany jest sam tekst.")
+                Text("Zapis obrazów i tabele HTML nie są jeszcze dostępne.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -61,7 +74,7 @@ struct InspectorView: View {
         }
     }
 
-    private func option(_ keyPath: WritableKeyPath<ConversionOptions, Bool>) -> Binding<Bool> {
+    private func option<Value>(_ keyPath: WritableKeyPath<ConversionOptions, Value>) -> Binding<Value> {
         Binding {
             item.shownOptions[keyPath: keyPath]
         } set: { value in

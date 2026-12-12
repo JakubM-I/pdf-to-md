@@ -24,3 +24,36 @@ make("raport-jakosc-wody.pdf", (1...8).map { n in "Raport sezonowy\n\nRozdział:
 make("umowa-najmu.pdf", ["Umowa najmu lokalu\n\n" + para, "Obowiązki Najemcy\n\n" + para])
 make("zestawienie-kosztow.pdf", ["Zestawienie kosztów\n\n" + para], password: "test123")
 make("protokol-skan.pdf", ["Protokół zebrania\n\n" + para], scan: true)
+
+// Dokument z pełną strukturą: nagłówki, listy, dwie kolumny i tabela.
+func makeStructured(_ name: String) {
+    var box = CGRect(x: 0, y: 0, width: 595, height: 842)
+    let pdf = CGContext(URL(fileURLWithPath: "\(dir)/\(name)") as CFURL, mediaBox: &box, nil)!
+    func text(_ text: String, size: CGFloat = 11, bold: Bool = false, x: CGFloat = 60, top: CGFloat, width: CGFloat = 475) {
+        let style = NSMutableParagraphStyle()
+        style.paragraphSpacing = 8
+        let font = NSFont(name: bold ? "Helvetica-Bold" : "Helvetica", size: size)!
+        let string = NSAttributedString(string: text, attributes: [.font: font, .paragraphStyle: style])
+        let rect = CGRect(x: x, y: 442 - top, width: width, height: 400)
+        CTFrameDraw(CTFramesetterCreateFrame(CTFramesetterCreateWithAttributedString(string), CFRange(), CGPath(rect: rect, transform: nil), nil), pdf)
+    }
+    let lake = "Pomiary prowadzono od kwietnia do września na trzech jeziorach, zawsze o tej samej porze dnia."
+    pdf.beginPDFPage(nil)
+    text("Raport o jakości wody", size: 24, bold: true, top: 60)
+    text("Dokument podsumowuje cały sezon badań. " + lake, top: 110)
+    text("Metoda badań", size: 16, bold: true, top: 170)
+    text("•  pobranie próbek z trzech jezior,\n•  analizę laboratoryjną w ciągu doby,\n•  opracowanie wyników.", x: 75, top: 205)
+    text("1.  Przygotowanie sprzętu\n2.  Pobór próbek\n3.  Transport do laboratorium", x: 75, top: 300)
+    text("Lewa kolumna. " + lake + " " + lake, top: 400, width: 225)
+    text("Prawa kolumna. " + lake + " " + lake, x: 310, top: 400, width: 225)
+    for (row, cells) in [["Jezioro", "Odczyn", "Temperatura"], ["Duże", "7,2", "18,4"], ["Małe", "6,9", "19,1"]].enumerated() {
+        for (column, cell) in cells.enumerated() {
+            let rect = CGRect(x: 60 + column * 150, y: 238 - row * 24, width: 150, height: 24)
+            pdf.stroke(rect)
+            text(cell, bold: row == 0, x: rect.minX + 6, top: 585 + CGFloat(row) * 24, width: 138)
+        }
+    }
+    pdf.endPDFPage()
+    pdf.closePDF()
+}
+makeStructured("struktura.pdf")

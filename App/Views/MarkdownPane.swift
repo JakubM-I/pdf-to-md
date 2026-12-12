@@ -130,7 +130,11 @@ struct MarkdownPane: View {
             ContentUnavailableView(
                 "Brak tekstu na wybranych stronach",
                 systemImage: "doc.viewfinder",
-                description: Text("To prawdopodobnie skan. Odczytywanie skanów (OCR) nie jest jeszcze dostępne.")
+                description: Text(
+                    item.options.ocr == .never
+                        ? "Jeśli to skan, zmień opcję OCR na Automatycznie."
+                        : "Strony są puste albo nie udało się odczytać z nich tekstu."
+                )
             )
         case .failed(let message):
             ContentUnavailableView {
@@ -152,11 +156,31 @@ struct MarkdownPane: View {
                 Text("Strona \(value.completed) z \(value.total)")
                     .foregroundStyle(.secondary)
                     .monospacedDigit()
+                if value.completed == 0 { SlowStartNote() }
             } else {
                 ProgressView().controlSize(.small)
             }
             Button("Zatrzymaj") { model.stop(item) }
         }
+    }
+}
+
+/// Wyjaśnia przestój, gdy system pierwszy raz wczytuje model rozpoznawania.
+private struct SlowStartNote: View {
+    @State private var isShown = false
+
+    var body: some View {
+        Text("Pierwsza konwersja może potrwać ponad minutę, bo system przygotowuje model rozpoznawania.")
+            .font(.caption)
+            .foregroundStyle(.secondary)
+            .multilineTextAlignment(.center)
+            .frame(maxWidth: 260)
+            .opacity(isShown ? 1 : 0)
+            .accessibilityHidden(!isShown)
+            .task {
+                try? await Task.sleep(for: .seconds(4))
+                isShown = true
+            }
     }
 }
 

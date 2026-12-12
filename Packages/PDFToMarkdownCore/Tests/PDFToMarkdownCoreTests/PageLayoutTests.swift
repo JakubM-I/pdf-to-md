@@ -1,0 +1,94 @@
+import CoreGraphics
+import Testing
+@testable import PDFToMarkdownCore
+
+@Suite struct PageLayoutTests {
+    private func line(_ text: String, x: CGFloat = 50, y: CGFloat, width: CGFloat = 200, size: CGFloat = 11, bold: Bool = false) -> TextLine {
+        TextLine(text: text, box: CGRect(x: x, y: y, width: width, height: size), fontSize: size, isBold: bold)
+    }
+
+    private func markdown(_ lines: [TextLine], _ regions: [LayoutRegion], options: ConversionOptions = .init()) -> String {
+        let blocks = PageLayout.blocks(lines: lines, regions: regions)
+        return MarkdownWriter(pages: [blocks], options: options).markdown(for: blocks)
+    }
+
+    @Test func readsColumnsInRegionOrder() {
+        let left = CGRect(x: 50, y: 90, width: 200, height: 40), right = CGRect(x: 300, y: 90, width: 200, height: 40)
+        let lines = [line("lewa a", y: 115), line("prawa a", x: 300, y: 115), line("lewa b", y: 100), line("prawa b", x: 300, y: 100)]
+        #expect(markdown(lines, [.paragraph(left), .paragraph(right)]) == "lewa a lewa b\n\nprawa a prawa b")
+    }
+
+    @Test func derivesHeadingLevelsFromFontSizes() {
+        let lines = [
+            line("Tytuł", y: 300, size: 24), line("Rozdział", y: 260, size: 16),
+            line("Zwykły tekst, którego jest w dokumencie najwięcej.", y: 230),
+            line("Wyróżniony śródtytuł", y: 200, bold: true), line("Dalszy zwykły tekst akapitu.", y: 170),
+        ]
+        #expect(markdown(lines, lines.map { .paragraph($0.box) }) == """
+        # Tytuł
+
+        ## Rozdział
+
+        Zwykły tekst, którego jest w dokumencie najwięcej.
+
+        ### Wyróżniony śródtytuł
+
+        Dalszy zwykły tekst akapitu.
+        """)
+    }
+
+    @Test func splitsHeadingMergedWithParagraph() {
+        let lines = [line("Rozdział", y: 130, size: 16), line("Treść pod spodem, dłuższa od nagłówka.", y: 110)]
+        #expect(markdown(lines, [.paragraph(CGRect(x: 50, y: 100, width: 200, height: 50))])
+            == "# Rozdział\n\nTreść pod spodem, dłuższa od nagłówka.")
+    }
+
+    @Test func formatsNestedAndNumberedLists() {
+        let items = (0..<5).map { CGRect(x: 50, y: 200 - CGFloat($0) * 20, width: 250, height: 14) }
+        let lines = [
+            line("1. Pierwszy punkt prze-", y: 200), line("2. Drugi", y: 180), line("•", x: 70, y: 160, width: 5),
+            line("zagnieżdżony", x: 80, y: 160), line("a) litera", x: 70, y: 140), line("3. Trzeci", y: 120),
+        ]
+        let region = LayoutRegion.list(CGRect(x: 50, y: 115, width: 250, height: 100), items: items)
+        #expect(markdown(lines, [region]) == """
+        1. Pierwszy punkt prze-
+        2. Drugi
+            - zagnieżdżony
+            - a) litera
+        3. Trzeci
+        """)
+    }
+
+    @Test func formatsTableAndEscapesPipes() {
+        let rows = [0, 1].map { row in [0, 1].map { CGRect(x: 50 + $0 * 100, y: 120 - row * 20, width: 90, height: 14) } }
+        let lines = [line("A|B", y: 120, width: 40), line("C", x: 150, y: 120, width: 40), line("1", y: 100, width: 10)]
+        #expect(markdown(lines, [.table(CGRect(x: 50, y: 95, width: 200, height: 45), rows: rows)])
+            == "| A\\|B | C |\n| --- | --- |\n| 1 |  |")
+    }
+
+    @Test func keepsLinesOutsideRegions() {
+        let region = CGRect(x: 50, y: 100, width: 200, height: 12)
+        let lines = [line("nad", y: 200), line("w środku", y: 100), line("pod", y: 20), line("nad dalej", y: 187)]
+        #expect(markdown(lines, [.paragraph(region)]) == "nad nad dalej\n\nw środku\n\npod")
+        #expect(markdown([line("sam", y: 10)], []) == "sam")
+    }
+
+    @Test func joinsParagraphContinuedInNextColumn() {
+        let lines = [line("Próbki pobie-", y: 100), line("rano rano.", x: 300, y: 200), line("Nowy akapit.", x: 300, y: 150), line("od małej", x: 300, y: 100)]
+        #expect(markdown(lines, lines.map { .paragraph($0.box) }) == "Próbki pobierano rano.\n\nNowy akapit.\n\nod małej")
+    }
+
+    @Test func keepsLineBreaksWhenAsked() {
+        let lines = [line("pierwsza", y: 115), line("druga", y: 100)]
+        let options = ConversionOptions(unwrapHardLineBreaks: false)
+        #expect(markdown(lines, [.paragraph(CGRect(x: 50, y: 95, width: 200, height: 40))], options: options) == "pierwsza\ndruga")
+    }
+
+    @Test func removesRunningHeadersByPosition() {
+        let pages = Dictionary(uniqueKeysWithValues: (0..<4).map { page in
+            (page, [line("Strona \(page + 1)", y: 10), line("Treść \("abcd".prefix(page + 1))", y: 100), line("Raport", y: 300), line("\("klmn".prefix(page + 1)) wyżej", y: 200), line("\("opqr".prefix(page + 1)) niżej", y: 60)])
+        })
+        let result = RunningHeaders.remove(from: pages)
+        #expect(result[1]?.map(\.text) == ["kl wyżej", "Treść ab", "op niżej"])
+    }
+}

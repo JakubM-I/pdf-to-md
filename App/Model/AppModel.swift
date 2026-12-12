@@ -13,8 +13,10 @@ final class AppModel {
     @ObservationIgnored private let engine: any ConversionEngine
     @ObservationIgnored private var runner: Task<Void, Never>?
 
-    init(engine: any ConversionEngine = PDFKitTextEngine()) {
+    init(engine: any ConversionEngine = VisionEngine()) {
         self.engine = engine
+        // Pierwsze wczytanie modelu bywa długie, więc zaczynamy, zanim użytkownik doda pliki.
+        Task(priority: .utility) { await engine.prepare() }
     }
 
     var selectedItem: QueueItem? { items.first { $0.id == selectedID } }

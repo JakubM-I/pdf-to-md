@@ -64,11 +64,27 @@ final class WorkspaceUITests: XCTestCase {
         XCTAssertTrue(waitForSource().contains("Zestawienie"))
     }
 
-    func testScanWithoutText() {
+    func testReadsScanUnlessOCRIsOff() {
         addFile("protokol-skan.pdf")
         convert()
-        XCTAssertTrue(text(startingWith: "Brak tekstu na wybranych").waitForExistence(timeout: 10))
+        XCTAssertTrue(waitForSource().contains("zebrania"), sourceText ?? "")
+        attachScreenshot("skan")
+        app.popUpButtons["OCR"].click()
+        app.menuItems["Nigdy"].click()
+        XCTAssertTrue(text(startingWith: "Brak tekstu na wybranych").waitForExistence(timeout: 60))
         XCTAssertFalse(app.toolbars.buttons["Eksportuj"].isEnabled)
+    }
+
+    func testRecognizesStructure() {
+        addFile("struktura.pdf")
+        convert()
+        let source = waitForSource()
+        for part in ["# Raport o jakości wody", "## Metoda badań", "- pobranie próbek", "2. Pobór próbek", "| Duże | 7,2 |"] {
+            XCTAssertTrue(source.contains(part), "Brak „\(part)” w:\n\(source)")
+        }
+        attachScreenshot("struktura")
+        app.radioButtons["Podgląd"].click()
+        attachScreenshot("struktura, podgląd")
     }
 
     func testWarnsBeforeDiscardingEdits() {
@@ -106,7 +122,7 @@ final class WorkspaceUITests: XCTestCase {
         addFile("raport-jakosc-wody.pdf")
         addFile("umowa-najmu.pdf")
         app.typeKey("r", modifierFlags: .command)
-        XCTAssertTrue(text(startingWith: "Gotowe 2 z 2").waitForExistence(timeout: 15))
+        XCTAssertTrue(text(startingWith: "Gotowe 2 z 2").waitForExistence(timeout: 300))
         app.typeKey("e", modifierFlags: .command)
         let choose = app.buttons["Wybierz…"]
         XCTAssertTrue(choose.waitForExistence(timeout: 5))
@@ -149,7 +165,7 @@ final class WorkspaceUITests: XCTestCase {
         XCTAssertEqual(app.windows.count, 1)
         // Konwersja potwierdza, że sandbox dał dostęp do pliku przekazanego przez Findera.
         app.typeKey("r", modifierFlags: .command)
-        XCTAssertTrue(text(startingWith: "Gotowe 2 z 3").waitForExistence(timeout: 20))
+        XCTAssertTrue(text(startingWith: "Gotowe 3 z 3").waitForExistence(timeout: 300))
     }
 
     func testOpeningFromFinderLaunchesApp() async throws {
@@ -202,8 +218,9 @@ final class WorkspaceUITests: XCTestCase {
         return editor.exists ? editor.value as? String : nil
     }
 
+    /// Pierwsza konwersja na świeżej maszynie czeka na wczytanie modelu Vision.
     private func waitForSource() -> String {
-        XCTAssertTrue(app.textViews.firstMatch.waitForExistence(timeout: 15), "Brak wyniku konwersji")
+        XCTAssertTrue(app.textViews.firstMatch.waitForExistence(timeout: 300), "Brak wyniku konwersji")
         return sourceText ?? ""
     }
 
@@ -213,7 +230,7 @@ final class WorkspaceUITests: XCTestCase {
     }
 
     private func waitUntil(_ condition: () -> Bool) -> Bool {
-        let deadline = Date(timeIntervalSinceNow: 10)
+        let deadline = Date(timeIntervalSinceNow: 60)
         while Date() < deadline {
             if condition() { return true }
             Thread.sleep(forTimeInterval: 0.3)
