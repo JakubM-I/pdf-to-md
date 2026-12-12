@@ -9,7 +9,7 @@ final class WorkspaceUITests: XCTestCase {
     override func setUp() async throws {
         continueAfterFailure = false
         app = XCUIApplication()
-        app.launchArguments = ["-ApplePersistenceIgnoreState", "YES", "-showsRenderedMarkdown", "NO"]
+        app.launchArguments = ["-ApplePersistenceIgnoreState", "YES"]
         app.launch()
     }
 
@@ -29,7 +29,7 @@ final class WorkspaceUITests: XCTestCase {
         let window = app.windows.firstMatch.frame
         XCTAssertTrue(window.contains(text(startingWith: "Gotowe 1 z 1").frame), "Kolejka wystaje poza okno")
         XCTAssertTrue(window.contains(app.radioButtons["Zakres"].frame), "Opcje wystają poza okno")
-        app.radioButtons["Podgląd"].click()
+        showPreview()
         attachScreenshot("podgląd")
     }
 
@@ -86,10 +86,13 @@ final class WorkspaceUITests: XCTestCase {
             XCTAssertTrue(source.contains(part), "Brak „\(part)” w:\n\(source)")
         }
         attachScreenshot("struktura")
-        app.radioButtons["Podgląd"].click()
-        XCTAssertTrue(text(startingWith: "Metoda badań").waitForExistence(timeout: 5))
-        XCTAssertTrue(text(startingWith: "Temperatura").exists)
+        showPreview()
         attachScreenshot("struktura, podgląd")
+        let preview = app.radioButtons["Podgląd"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 12))
+        preview.hover()
+        preview.scroll(byDeltaX: 0, deltaY: -3000)
+        Thread.sleep(forTimeInterval: 1)
+        attachScreenshot("tabela, podgląd")
     }
 
     func testWarnsBeforeDiscardingEdits() {
@@ -232,8 +235,18 @@ final class WorkspaceUITests: XCTestCase {
 
     /// Pierwsza konwersja na świeżej maszynie czeka na wczytanie modelu Vision.
     private func waitForSource() -> String {
-        XCTAssertTrue(app.textViews.firstMatch.waitForExistence(timeout: 300), "Brak wyniku konwersji")
+        // Aplikacja pamięta ostatni widok, także z poprzedniego testu.
+        let sourceButton = app.radioButtons["Źródło"]
+        XCTAssertTrue(sourceButton.waitForExistence(timeout: 300), "Brak wyniku konwersji")
+        sourceButton.click()
+        XCTAssertTrue(app.textViews.firstMatch.waitForExistence(timeout: 5), "Brak źródła Markdown")
         return sourceText ?? ""
+    }
+
+    private func showPreview() {
+        app.radioButtons["Podgląd"].click()
+        // Te same słowa są w PDF obok, więc o przełączeniu świadczy zniknięcie edytora.
+        XCTAssertTrue(app.textViews.firstMatch.waitForNonExistence(timeout: 5), "Podgląd się nie włączył")
     }
 
     /// SwiftUI podaje tekst raz jako etykietę, raz jako wartość elementu.
