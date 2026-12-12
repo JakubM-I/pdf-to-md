@@ -89,10 +89,9 @@ struct MarkdownPane: View {
         VStack(alignment: .leading, spacing: 8) {
             Text("Nowe opcje wymagają ponownej konwersji. Twoje poprawki w tym pliku zostaną utracone.")
                 .fixedSize(horizontal: false, vertical: true)
-            HStack {
-                Button("Zachowaj poprawki") { model.keepEdits(of: item) }
-                Button("Konwertuj ponownie") { model.acceptPendingOptions(of: item) }
-                    .buttonStyle(.borderedProminent)
+            ViewThatFits(in: .horizontal) {
+                HStack { pendingButtons }
+                VStack(alignment: .leading) { pendingButtons }
             }
             .controlSize(.small)
         }
@@ -101,6 +100,15 @@ struct MarkdownPane: View {
         .background(.yellow.opacity(0.2), in: .rect(cornerRadius: 12))
         .padding(.horizontal, 16)
         .padding(.bottom, 10)
+    }
+
+    @ViewBuilder
+    private var pendingButtons: some View {
+        Button("Zachowaj poprawki") { model.keepEdits(of: item) }
+            .fixedSize()
+        Button("Konwertuj ponownie") { model.acceptPendingOptions(of: item) }
+            .buttonStyle(.borderedProminent)
+            .fixedSize()
     }
 
     @ViewBuilder
