@@ -7,13 +7,14 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: testy-${{ github.ref }}
-  cancel-in-progress: true
-
 jobs:
   testy:
-    runs-on: macos-26
+    strategy:
+      fail-fast: false
+      matrix:
+        # macos-26: najstarszy obsługiwany system, xcode-27: maszyna z macOS 27.
+        runner: [macos-26, xcode-27]
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v7
@@ -37,5 +38,5 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
         with:
-          name: zrzuty
+          name: zrzuty-${{ matrix.runner }}
           path: build/zrzuty

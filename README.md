@@ -28,7 +28,7 @@ make run       # buduje i uruchamia aplikację
 ## Testy
 
 Testy logiki (`make test`) działają w tle. Testy interfejsu (`make uitest`) przejmują mysz i klawiaturę,
-więc uruchamia je GitHub Actions po każdym pushu, a zrzuty ekranu trafiają do artefaktu `zrzuty`.
+więc uruchamia je GitHub Actions po każdym pushu na macOS 26 i 27, a zrzuty ekranu trafiają do artefaktów `zrzuty-…`.
 Korzystają z plików generowanych przez `Scripts/make-sample-pdfs.swift`. Repozytorium jest publiczne,
 więc prawdziwych dokumentów do niego nie dodajemy.
 

@@ -139,17 +139,24 @@ final class WorkspaceUITests: XCTestCase {
     func testOpeningFromFinderKeepsWindow() async throws {
         addFile("raport-jakosc-wody.pdf")
         let running = try XCTUnwrap(NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).first)
-        let window = try XCTUnwrap(mainWindows(of: running).first)
-        try await openFromFinder(["umowa-najmu.pdf", "protokol-skan.pdf"], with: XCTUnwrap(running.bundleURL))
+        let pid = running.processIdentifier
+        let window = try XCTUnwrap(Self.mainWindows(of: pid).first)
 
         // Okno nie może zniknąć nawet na chwilę ani zostać zastąpione nowym.
-        var seen: [[CGWindowID]] = []
-        let deadline = Date(timeIntervalSinceNow: 4)
-        while Date() < deadline {
-            let current = mainWindows(of: running)
-            if current != seen.last { seen.append(current) }
-            try await Task.sleep(for: .milliseconds(30))
+        // Przerwa trwa ok. 40 ms, więc obserwujemy bez przerwy, zaczynając przed otwarciem plików.
+        let observer = Task.detached {
+            var seen: [[CGWindowID]] = []
+            while !Task.isCancelled {
+                let current = Self.mainWindows(of: pid)
+                if current != seen.last { seen.append(current) }
+                usleep(2000)
+            }
+            return seen
         }
+        try await openFromFinder(["umowa-najmu.pdf", "protokol-skan.pdf"], with: XCTUnwrap(running.bundleURL))
+        try await Task.sleep(for: .seconds(4))
+        observer.cancel()
+        let seen = await observer.value
         XCTAssertEqual(seen, [[window]], "Okna w kolejnych chwilach")
         XCTAssertTrue(text(startingWith: "umowa-najmu.pdf").exists)
         XCTAssertTrue(text(startingWith: "protokol-skan.pdf").exists)
@@ -173,10 +180,10 @@ final class WorkspaceUITests: XCTestCase {
     }
 
     /// Widoczne okna robocze aplikacji, bez pasków menu i drobnych okien systemowych.
-    private func mainWindows(of application: NSRunningApplication) -> [CGWindowID] {
+    private nonisolated static func mainWindows(of pid: pid_t) -> [CGWindowID] {
         let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] ?? []
         return list.compactMap { info in
-            guard info[kCGWindowOwnerPID as String] as? pid_t == application.processIdentifier,
+            guard info[kCGWindowOwnerPID as String] as? pid_t == pid,
                   info[kCGWindowLayer as String] as? Int == 0,
                   let bounds = info[kCGWindowBounds as String] as? [String: CGFloat],
                   bounds["Height", default: 0] > 400
