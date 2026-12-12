@@ -120,7 +120,70 @@ final class WorkspaceUITests: XCTestCase {
         XCTAssertTrue(text(startingWith: "Zapisano 2 pliki").waitForExistence(timeout: 10))
     }
 
+    func testDraggingSplitHandleResizesPanes() {
+        addFile("raport-jakosc-wody.pdf")
+        convert()
+        _ = waitForSource()
+        let handle = app.descendants(matching: .any)["split-handle"].firstMatch
+        XCTAssertTrue(handle.waitForExistence(timeout: 5))
+        let before = handle.frame
+        // Chwytamy przy samej krawędzi uchwytu, a nie na środku linii.
+        let start = handle.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.3))
+        start.press(forDuration: 0.2, thenDragTo: start.withOffset(CGVector(dx: -60, dy: 0)))
+        XCTAssertLessThan(handle.frame.midX, before.midX - 10)
+        attachScreenshot("po zmianie podziału")
+        let back = handle.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.3))
+        back.press(forDuration: 0.2, thenDragTo: back.withOffset(CGVector(dx: before.midX - handle.frame.midX, dy: 0)))
+    }
+
+    func testOpeningFromFinderKeepsWindow() async throws {
+        addFile("raport-jakosc-wody.pdf")
+        let running = try XCTUnwrap(NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).first)
+        let window = try XCTUnwrap(mainWindows(of: running).first)
+        try await openFromFinder(["umowa-najmu.pdf", "protokol-skan.pdf"], with: XCTUnwrap(running.bundleURL))
+
+        // Okno nie może zniknąć nawet na chwilę ani zostać zastąpione nowym.
+        var seen: [[CGWindowID]] = []
+        let deadline = Date(timeIntervalSinceNow: 4)
+        while Date() < deadline {
+            let current = mainWindows(of: running)
+            if current != seen.last { seen.append(current) }
+            try await Task.sleep(for: .milliseconds(30))
+        }
+        XCTAssertEqual(seen, [[window]], "Okna w kolejnych chwilach")
+        XCTAssertTrue(text(startingWith: "umowa-najmu.pdf").exists)
+        XCTAssertTrue(text(startingWith: "protokol-skan.pdf").exists)
+    }
+
+    func testOpeningFromFinderLaunchesApp() async throws {
+        let bundle = try XCTUnwrap(NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).first?.bundleURL)
+        app.terminate()
+        try await openFromFinder(["umowa-najmu.pdf"], with: bundle)
+        XCTAssertTrue(text(startingWith: "umowa-najmu.pdf").waitForExistence(timeout: 15))
+        XCTAssertEqual(app.windows.count, 1)
+    }
+
     // MARK: Kroki
+
+    private let bundleID = "com.jakubmusialowski.PDFToMarkdown"
+
+    private func openFromFinder(_ names: [String], with application: URL) async throws {
+        let urls = names.map { URL(filePath: "\(samples)/\($0)") }
+        _ = try await NSWorkspace.shared.open(urls, withApplicationAt: application, configuration: .init())
+    }
+
+    /// Widoczne okna robocze aplikacji, bez pasków menu i drobnych okien systemowych.
+    private func mainWindows(of application: NSRunningApplication) -> [CGWindowID] {
+        let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] ?? []
+        return list.compactMap { info in
+            guard info[kCGWindowOwnerPID as String] as? pid_t == application.processIdentifier,
+                  info[kCGWindowLayer as String] as? Int == 0,
+                  let bounds = info[kCGWindowBounds as String] as? [String: CGFloat],
+                  bounds["Height", default: 0] > 400
+            else { return nil }
+            return info[kCGWindowNumber as String] as? CGWindowID
+        }
+    }
 
     private func addFile(_ name: String) {
         app.typeKey("o", modifierFlags: .command)

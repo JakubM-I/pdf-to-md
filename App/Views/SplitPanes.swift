@@ -4,6 +4,8 @@ import SwiftUI
 /// `HSplitView` wewnątrz `NavigationSplitView` z inspektorem rozpychał zawartość poza okno.
 struct SplitPanes<Leading: View, Trailing: View>: View {
     private let minimumPaneWidth: CGFloat = 220
+    /// Uchwyt ma własne miejsce między panelami. Nałożony na nie przegrywał z paskiem przewijania PDF.
+    private let handleWidth: CGFloat = 12
 
     @AppStorage("splitFraction") private var fraction = 0.5
     @ViewBuilder let leading: Leading
@@ -11,25 +13,21 @@ struct SplitPanes<Leading: View, Trailing: View>: View {
 
     var body: some View {
         GeometryReader { geometry in
-            let width = geometry.size.width
-            let leadingWidth = clamped(width * fraction, in: width)
+            let width = max(geometry.size.width - handleWidth, 1)
             HStack(spacing: 0) {
-                leading.frame(width: leadingWidth)
-                Divider()
-                trailing.frame(maxWidth: .infinity)
-            }
-            .overlay(alignment: .leading) {
-                Color.clear
-                    .frame(width: 9)
-                    .contentShape(.rect)
-                    .pointerStyle(.columnResize)
+                leading.frame(width: clamped(width * fraction, in: width))
+                SplitHandle()
+                    .frame(width: handleWidth)
                     .gesture(
-                        DragGesture(coordinateSpace: .named("split")).onChanged { drag in
-                            fraction = clamped(drag.location.x, in: width) / width
+                        DragGesture(minimumDistance: 1, coordinateSpace: .named("split")).onChanged { drag in
+                            fraction = clamped(drag.location.x - handleWidth / 2, in: width) / width
                         }
                     )
-                    .offset(x: leadingWidth - 4)
-                    .accessibilityHidden(true)
+                    .accessibilityAdjustableAction { direction in
+                        let step = direction == .increment ? 0.05 : -0.05
+                        fraction = clamped(width * (fraction + step), in: width) / width
+                    }
+                trailing.frame(maxWidth: .infinity)
             }
             .coordinateSpace(.named("split"))
         }
@@ -37,5 +35,25 @@ struct SplitPanes<Leading: View, Trailing: View>: View {
 
     private func clamped(_ value: CGFloat, in width: CGFloat) -> CGFloat {
         min(max(value, minimumPaneWidth), max(width - minimumPaneWidth, minimumPaneWidth))
+    }
+}
+
+private struct SplitHandle: View {
+    @State private var isHovered = false
+
+    var body: some View {
+        ZStack {
+            Divider()
+            Capsule()
+                .fill(isHovered ? AnyShapeStyle(.tint) : AnyShapeStyle(.tertiary))
+                .frame(width: 4, height: 36)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .contentShape(.rect)
+        .onHover { isHovered = $0 }
+        .pointerStyle(.columnResize)
+        .accessibilityElement()
+        .accessibilityLabel("Podział paneli")
+        .accessibilityIdentifier("split-handle")
     }
 }
