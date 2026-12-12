@@ -136,33 +136,24 @@ final class WorkspaceUITests: XCTestCase {
         back.press(forDuration: 0.2, thenDragTo: back.withOffset(CGVector(dx: before.midX - handle.frame.midX, dy: 0)))
     }
 
-    func testOpeningFromFinderKeepsWindow() async throws {
+    /// Czy okno przy tym nie mignęło, sprawdza potem `Scripts/check-window-log.sh`.
+    func testOpeningFromFinderWhileRunning() async throws {
+        // Przerwany test asynchroniczny zawiesza cały przebieg.
+        continueAfterFailure = true
         addFile("raport-jakosc-wody.pdf")
         let running = try XCTUnwrap(NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).first)
-        let pid = running.processIdentifier
-        let window = try XCTUnwrap(Self.mainWindows(of: pid).first)
-
-        // Okno nie może zniknąć nawet na chwilę ani zostać zastąpione nowym.
-        // Przerwa trwa ok. 40 ms, więc obserwujemy bez przerwy, zaczynając przed otwarciem plików.
-        let observer = Task.detached {
-            var seen: [[CGWindowID]] = []
-            while !Task.isCancelled {
-                let current = Self.mainWindows(of: pid)
-                if current != seen.last { seen.append(current) }
-                usleep(2000)
-            }
-            return seen
-        }
         try await openFromFinder(["umowa-najmu.pdf", "protokol-skan.pdf"], with: XCTUnwrap(running.bundleURL))
-        try await Task.sleep(for: .seconds(4))
-        observer.cancel()
-        let seen = await observer.value
-        XCTAssertEqual(seen, [[window]], "Okna w kolejnych chwilach")
-        XCTAssertTrue(text(startingWith: "umowa-najmu.pdf").exists)
-        XCTAssertTrue(text(startingWith: "protokol-skan.pdf").exists)
+        XCTAssertTrue(text(startingWith: "umowa-najmu.pdf").waitForExistence(timeout: 10))
+        XCTAssertTrue(text(startingWith: "protokol-skan.pdf").waitForExistence(timeout: 10))
+        XCTAssertEqual(app.windows.count, 1)
+        // Konwersja potwierdza, że sandbox dał dostęp do pliku przekazanego przez Findera.
+        app.typeKey("r", modifierFlags: .command)
+        XCTAssertTrue(text(startingWith: "Gotowe 2 z 3").waitForExistence(timeout: 20))
     }
 
     func testOpeningFromFinderLaunchesApp() async throws {
+        // Przerwany test asynchroniczny zawiesza cały przebieg.
+        continueAfterFailure = true
         let bundle = try XCTUnwrap(NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).first?.bundleURL)
         app.terminate()
         try await openFromFinder(["umowa-najmu.pdf"], with: bundle)
@@ -177,19 +168,6 @@ final class WorkspaceUITests: XCTestCase {
     private func openFromFinder(_ names: [String], with application: URL) async throws {
         let urls = names.map { URL(filePath: "\(samples)/\($0)") }
         _ = try await NSWorkspace.shared.open(urls, withApplicationAt: application, configuration: .init())
-    }
-
-    /// Widoczne okna robocze aplikacji, bez pasków menu i drobnych okien systemowych.
-    private nonisolated static func mainWindows(of pid: pid_t) -> [CGWindowID] {
-        let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] ?? []
-        return list.compactMap { info in
-            guard info[kCGWindowOwnerPID as String] as? pid_t == pid,
-                  info[kCGWindowLayer as String] as? Int == 0,
-                  let bounds = info[kCGWindowBounds as String] as? [String: CGFloat],
-                  bounds["Height", default: 0] > 400
-            else { return nil }
-            return info[kCGWindowNumber as String] as? CGWindowID
-        }
     }
 
     private func addFile(_ name: String) {

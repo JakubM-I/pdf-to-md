@@ -15,7 +15,7 @@ jobs:
         # macos-26: najstarszy obsługiwany system, xcode-27: maszyna z macOS 27.
         runner: [macos-26, xcode-27]
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 40
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v7
       - name: Wersje narzędzi
@@ -24,8 +24,16 @@ jobs:
         run: brew install xcodegen
       - name: Testy logiki konwersji
         run: make test
+      - name: Pełny log okien
+        if: matrix.runner == 'xcode-27'
+        run: |
+          sudo log config --subsystem com.apple.AppKit --mode "level:info,persist:info"
+          sudo log config --subsystem com.apple.appleevents --mode "level:info,persist:info"
       - name: Testy interfejsu
         run: make uitest
+      - name: Okno zostaje otwarte przy plikach z Findera
+        if: matrix.runner == 'xcode-27'
+        run: Scripts/check-window-log.sh
       - name: Wyeksportowane pliki
         run: |
           cd /Users/Shared/pdf-to-md-uitests/eksport

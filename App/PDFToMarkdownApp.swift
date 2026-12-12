@@ -11,10 +11,7 @@ struct PDFToMarkdownApp: App {
             ContentView()
                 .environment(model)
                 .frame(minWidth: 1000, minHeight: 560)
-                // Pliki z Findera obsługuje otwarte okno. Bez tego SwiftUI zamyka je i otwiera od nowa.
-                .handlesExternalEvents(preferring: ["*"], allowing: ["*"])
         }
-        .handlesExternalEvents(matching: [])
         .defaultWindowPlacement { _, context in
             // Na małym ekranie okno ma się zmieścić w całości.
             let available = context.defaultDisplay.visibleRect.size
@@ -49,6 +46,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func application(_ application: NSApplication, open urls: [URL]) {
         model.add(urls)
+    }
+
+    /// Przy działającej aplikacji pliki odbieramy sami: SwiftUI zamyka wtedy okno i otwiera je od nowa.
+    /// Pliki, od których aplikacja się uruchamia, przychodzą wcześniej, przez `application(_:open:)`.
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        NSAppleEventManager.shared().setEventHandler(
+            self,
+            andSelector: #selector(openDocuments(_:reply:)),
+            forEventClass: AEEventClass(kCoreEventClass),
+            andEventID: AEEventID(kAEOpenDocuments)
+        )
+    }
+
+    @objc private func openDocuments(_ event: NSAppleEventDescriptor, reply: NSAppleEventDescriptor) {
+        guard let list = event.paramDescriptor(forKeyword: keyDirectObject) else { return }
+        let files = list.numberOfItems > 0 ? (1...list.numberOfItems).compactMap(list.atIndex) : [list]
+        model.add(files.compactMap(\.fileURLValue))
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
