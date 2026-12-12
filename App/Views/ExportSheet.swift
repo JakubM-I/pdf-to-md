@@ -78,6 +78,7 @@ struct ExportSheet: View {
                 }
             }
             .formStyle(.grouped)
+            .scrollContentBackground(.hidden)
             .fixedSize(horizontal: false, vertical: ready.count <= 8)
 
             HStack {

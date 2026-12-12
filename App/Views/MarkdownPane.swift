@@ -25,7 +25,11 @@ struct MarkdownPane: View {
 
     private var header: some View {
         HStack {
-            Text("Markdown").font(.headline).foregroundStyle(.secondary)
+            // W wąskim panelu nazwa ustępuje miejsca przełącznikowi.
+            ViewThatFits(in: .horizontal) {
+                Text("Markdown").font(.headline).foregroundStyle(.secondary).fixedSize()
+                Color.clear.frame(width: 0, height: 0)
+            }
             Spacer()
             Picker("Widok Markdown", selection: $showsRendered) {
                 Text("Źródło").tag(false)

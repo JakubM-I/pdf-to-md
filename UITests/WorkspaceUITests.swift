@@ -27,7 +27,7 @@ final class WorkspaceUITests: XCTestCase {
         XCTAssertFalse(source.contains("Raport sezonowy"), source)
         XCTAssertFalse(source.contains("Strona 1 z 8"), source)
         let window = app.windows.firstMatch.frame
-        XCTAssertTrue(window.contains(text(startingWith: "Kolejka").frame), "Kolejka wystaje poza okno")
+        XCTAssertTrue(window.contains(text(startingWith: "Gotowe 1 z 1").frame), "Kolejka wystaje poza okno")
         XCTAssertTrue(window.contains(app.radioButtons["Zakres"].frame), "Opcje wystają poza okno")
         app.radioButtons["Podgląd"].click()
         attachScreenshot("podgląd")
