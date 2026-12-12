@@ -44,7 +44,8 @@ struct MarkdownWriter {
             case .paragraph(let lines):
                 output.append(String(repeating: "#", count: headingLevel(of: lines) ?? 1) + " " + singleLine(PageLayout.text(of: lines)))
             case .list(let items): output.append(list(items))
-            case .table(let rows): output.append(table(rows))
+            case .table(let rows): output.append(options.tables == .html ? htmlTable(rows) : table(rows))
+            case .image(let link): output.append(link)
             }
         }
         endParagraph()
@@ -93,7 +94,7 @@ struct MarkdownWriter {
             switch block {
             case .paragraph(let lines): lines
             case .list(let items): items.flatMap(\.lines)
-            case .table: []
+            case .table, .image: []
             }
         }.sorted { $0.fontSize < $1.fontSize }
         var remaining = lines.map(\.text.count).reduce(0, +) / 2
@@ -126,6 +127,25 @@ struct MarkdownWriter {
         }
         output.insert("|" + String(repeating: " --- |", count: width), at: 1)
         return output.joined(separator: "\n")
+    }
+
+    /// Bez pustych linii w środku, bo kończyłyby blok HTML w Markdownie.
+    private func htmlTable(_ rows: [[String]]) -> String {
+        let width = rows.map(\.count).max() ?? 0
+        guard width > 0 else { return "" }
+        let lines = rows.enumerated().map { index, row in
+            let tag = index == 0 ? "th" : "td"
+            let cells = (row + Array(repeating: "", count: width - row.count)).map { "<\(tag)>\(htmlCell($0))</\(tag)>" }
+            return "  <tr>\(cells.joined())</tr>"
+        }
+        return (["<table>"] + lines + ["</table>"]).joined(separator: "\n")
+    }
+
+    private func htmlCell(_ text: String) -> String {
+        singleLine(text)
+            .replacing("&", with: "&amp;").replacing("<", with: "&lt;").replacing(">", with: "&gt;")
+            // W bloku HTML odnośnik Markdown nie zadziała.
+            .replacing(/!\[([^\]]*)\]\((_assets\/[^)]+)\)/) { "<img src=\"\($0.2)\" alt=\"\($0.1)\">" }
     }
 
     /// Nagłówek, punkt listy i komórka muszą być w jednym wierszu niezależnie od opcji.

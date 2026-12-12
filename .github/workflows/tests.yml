@@ -40,6 +40,8 @@ jobs:
           ls -l
           grep -q "Wnioski" raport-jakosc-wody.md
           grep -q "Obowiązki Najemcy" umowa-najmu.md
+          grep -q "](_assets/struktura/strona-1-obraz-1.png)" struktura.md
+          sips -g pixelWidth _assets/struktura/strona-1-obraz-1.png
       - name: Zrzuty ekranu
         if: ${{ !cancelled() }}
         run: xcrun xcresulttool export attachments --path build/UITests.xcresult --output-path build/zrzuty

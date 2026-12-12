@@ -36,6 +36,17 @@ public struct ConversionOptions: Sendable, Equatable {
         case never
     }
 
+    public enum TableFormat: Sendable, CaseIterable {
+        case markdown
+        case html
+    }
+
+    public enum ImageMode: Sendable, CaseIterable {
+        /// Osobne pliki w `_assets` z linkami względnymi.
+        case save
+        case skip
+    }
+
     /// Strony do konwersji.
     public var pages: PageSelection
     /// Usuwanie nagłówków, stopek i numerów powtarzających się na kolejnych stronach.
@@ -45,19 +56,41 @@ public struct ConversionOptions: Sendable, Equatable {
     /// Zamiana twardych złamań linii wewnątrz akapitu na spacje.
     public var unwrapHardLineBreaks: Bool
     public var ocr: OCRMode
+    public var tables: TableFormat
+    public var images: ImageMode
 
     public init(
         pages: PageSelection = .all,
         removeHeadersAndFooters: Bool = true,
         joinHyphenatedWords: Bool = true,
         unwrapHardLineBreaks: Bool = true,
-        ocr: OCRMode = .automatic
+        ocr: OCRMode = .automatic,
+        tables: TableFormat = .markdown,
+        images: ImageMode = .save
     ) {
         self.pages = pages
         self.removeHeadersAndFooters = removeHeadersAndFooters
         self.joinHyphenatedWords = joinHyphenatedWords
         self.unwrapHardLineBreaks = unwrapHardLineBreaks
         self.ocr = ocr
+        self.tables = tables
+        self.images = images
+    }
+}
+
+/// Obraz wycięty ze strony. Markdown odwołuje się do niego przez `path`.
+public struct ExtractedImage: Sendable, Equatable {
+    public static let folder = "_assets"
+
+    /// Nazwa pliku, niepowtarzalna w dokumencie.
+    public var name: String
+    public var data: Data
+
+    public var path: String { "\(Self.folder)/\(name)" }
+
+    public init(name: String, data: Data) {
+        self.name = name
+        self.data = data
     }
 }
 
@@ -65,12 +98,14 @@ public struct ConvertedPage: Sendable, Equatable, Identifiable {
     /// Indeks strony w dokumencie, liczony od zera.
     public var index: Int
     public var markdown: String
+    public var images: [ExtractedImage]
 
     public var id: Int { index }
 
-    public init(index: Int, markdown: String) {
+    public init(index: Int, markdown: String, images: [ExtractedImage] = []) {
         self.index = index
         self.markdown = markdown
+        self.images = images
     }
 }
 

@@ -52,18 +52,22 @@ struct InspectorView: View {
                     .foregroundStyle(.secondary)
             }
 
-            // Wyboru jeszcze nie ma, więc te opcje tylko pokazują docelowy układ.
             Section {
-                LabeledContent("Tabele", value: "Markdown")
-                LabeledContent("Obrazy", value: "Zapis w _assets")
+                Picker("Tabele", selection: option(\.tables)) {
+                    Text("Markdown").tag(ConversionOptions.TableFormat.markdown)
+                    Text("HTML").tag(ConversionOptions.TableFormat.html)
+                }
+                Picker("Obrazy", selection: option(\.images)) {
+                    Text("Zapisz w _assets").tag(ConversionOptions.ImageMode.save)
+                    Text("Pomiń").tag(ConversionOptions.ImageMode.skip)
+                }
             } header: {
                 Text("Tabele i obrazy")
             } footer: {
-                Text("Zapis obrazów i tabele HTML nie są jeszcze dostępne.")
+                Text("Obrazy zapisują się przy eksporcie, w folderze _assets obok pliku.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
-            .disabled(true)
         }
         .formStyle(.grouped)
         .onChange(of: item.usesPageRange) { model.applyPageRange(of: item) }

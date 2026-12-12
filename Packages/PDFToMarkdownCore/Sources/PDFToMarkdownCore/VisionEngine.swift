@@ -57,11 +57,45 @@ public struct VisionEngine: ConversionEngine {
             }
         }
 
-        let blocks = indices.map { PageLayout.blocks(lines: lines[$0] ?? [], regions: regions[$0] ?? []) }
+        let images = try options.images == .save ? extractImages(from: document, pages: indices, options: options) : [:]
+        let blocks = indices.map { index in
+            PageLayout.blocks(
+                lines: lines[index] ?? [], regions: regions[index] ?? [],
+                images: (images[index] ?? []).enumerated().map { number, image in
+                    (box: image.box, link: "![Obraz \(number + 1)](\(image.file.path))")
+                }
+            )
+        }
         let writer = MarkdownWriter(pages: blocks, options: options)
-        return ConversionResult(pages: zip(indices, blocks).map {
-            ConvertedPage(index: $0, markdown: writer.markdown(for: $1))
+        return ConversionResult(pages: zip(indices, blocks).map { index, blocks in
+            ConvertedPage(index: index, markdown: writer.markdown(for: blocks), images: (images[index] ?? []).map(\.file))
         })
+    }
+
+    private func extractImages(
+        from document: PDFDocument, pages indices: [Int], options: ConversionOptions
+    ) throws -> [Int: [(box: CGRect, file: ExtractedImage)]] {
+        // Logo powtarzane na stronach widać dopiero na tle całego dokumentu.
+        let context = options.removeHeadersAndFooters ? Array(0..<document.pageCount) : indices
+        var placements: [Int: [ImagePlacement]] = [:]
+        for index in context {
+            try Task.checkCancellation()
+            placements[index] = document.page(at: index).map(PDFImageReader.placements) ?? []
+        }
+        if options.removeHeadersAndFooters { placements = PDFImageReader.removeRepeated(from: placements) }
+
+        var images: [Int: [(box: CGRect, file: ExtractedImage)]] = [:]
+        for index in indices {
+            try Task.checkCancellation()
+            guard let page = document.page(at: index) else { continue }
+            for image in PDFImageReader.readingOrder(placements[index] ?? []) {
+                guard let data = PDFImageReader.data(of: image, on: page) else { continue }
+                let number = (images[index]?.count ?? 0) + 1
+                let name = "strona-\(index + 1)-obraz-\(number).\(image.isPhoto ? "jpg" : "png")"
+                images[index, default: []].append((image.box, ExtractedImage(name: name, data: data)))
+            }
+        }
+        return images
     }
 
     private func usesOCR(digital: [TextLine], recognized: [TextLine], mode: ConversionOptions.OCRMode) -> Bool {

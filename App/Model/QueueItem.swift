@@ -56,6 +56,8 @@ final class QueueItem: Identifiable {
         pages.map { text(of: $0) }.filter { !$0.isEmpty }.joined(separator: "\n\n")
     }
 
+    var images: [ExtractedImage] { pages.flatMap(\.images) }
+
     var statusText: String {
         switch status {
         case .waiting: "Oczekuje"

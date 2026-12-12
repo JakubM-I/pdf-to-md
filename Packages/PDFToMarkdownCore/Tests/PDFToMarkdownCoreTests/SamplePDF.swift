@@ -51,6 +51,19 @@ struct SamplePDF {
         CTFrameDraw(frame, context)
     }
 
+    /// Obraz z wyraźnym wzorem: czerwony po lewej, niebieski po prawej.
+    func image(_ rect: CGRect, opaque: Bool = true) {
+        let bitmap = CGContext(
+            data: nil, width: 400, height: 200, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        )!
+        bitmap.setFillColor(CGColor(red: 1, green: 0, blue: 0, alpha: 1))
+        bitmap.fill(CGRect(x: 0, y: 0, width: 200, height: 200))
+        bitmap.setFillColor(CGColor(red: 0, green: 0, blue: 1, alpha: 1))
+        bitmap.fill(CGRect(x: 200, y: 0, width: 200, height: 200))
+        context.draw(bitmap.makeImage()!, in: CGRect(x: rect.minX, y: Self.size.height - rect.maxY, width: rect.width, height: rect.height))
+    }
+
     func table(_ rows: [[String]], top: CGFloat, columnWidth: CGFloat = 150) {
         for (row, cells) in rows.enumerated() {
             for (column, cell) in cells.enumerated() {

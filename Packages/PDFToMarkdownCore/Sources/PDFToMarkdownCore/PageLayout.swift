@@ -18,10 +18,12 @@ enum LayoutRegion: Equatable {
     case paragraph(CGRect)
     case list(CGRect, items: [CGRect])
     case table(CGRect, rows: [[CGRect]])
+    /// `link` to gotowy odnośnik Markdown.
+    case image(CGRect, link: String)
 
     var box: CGRect {
         switch self {
-        case .paragraph(let box), .list(let box, _), .table(let box, _): box
+        case .paragraph(let box), .list(let box, _), .table(let box, _), .image(let box, _): box
         }
     }
 }
@@ -31,6 +33,7 @@ enum PageBlock: Equatable {
     case paragraph([TextLine])
     case list([ListItem])
     case table([[String]])
+    case image(String)
 
     struct ListItem: Equatable {
         var level: Int
@@ -43,15 +46,35 @@ enum PageBlock: Equatable {
 enum PageLayout {
     /// Układa linie według fragmentów. Żadna linia nie ginie: to, czego analiza układu
     /// nie objęła, trafia do osobnych akapitów we właściwym miejscu strony.
-    static func blocks(lines: [TextLine], regions: [LayoutRegion]) -> [PageBlock] {
+    /// - Parameter images: obrazy w kolejności czytania.
+    static func blocks(lines: [TextLine], regions: [LayoutRegion], images: [(box: CGRect, link: String)] = []) -> [PageBlock] {
+        var lines = lines
         var regions = addingAlignedTables(to: regions, lines: lines)
+        for image in images {
+            let isInsideStructure = regions.contains { region in
+                switch region {
+                case .table, .list: region.box.contains(image.box.center)
+                case .paragraph, .image: false
+                }
+            }
+            if isInsideStructure {
+                // Obraz w komórce albo punkcie listy zachowuje się jak linia tekstu.
+                lines.append(TextLine(text: image.link, box: image.box, fontSize: 12, isEstimated: true))
+            } else {
+                regions = inserting(.image(image.box, link: image.link), into: regions)
+            }
+        }
         var assigned: [[TextLine]] = Array(repeating: [], count: regions.count)
         var missed: [TextLine] = []
         for line in lines {
             // Przy remisie wygrywa tabela, bo fragment akapitu bywa szerszy niż jego treść.
-            let overlaps = regions.map { region in
+            let overlaps = regions.map { region -> CGFloat in
                 let overlap = overlap(of: line.box, with: region.box)
-                return if case .table = region { overlap * 1.1 } else { overlap }
+                return switch region {
+                case .table: overlap * 1.1
+                case .image: 0
+                case .paragraph, .list: overlap
+                }
             }
             if let best = overlaps.indices.max(by: { overlaps[$0] < overlaps[$1] }), overlaps[best] > 0.3 {
                 assigned[best].append(line)
@@ -82,11 +105,13 @@ enum PageLayout {
             assigned[index] = []
         }
         let blocks = zip(regions, assigned).flatMap { region, lines -> [PageBlock] in
+            if case .image(_, let link) = region { return [.image(link)] }
             guard !lines.isEmpty else { return [] }
             return switch region {
             case .paragraph: paragraphs(from: lines)
             case .list(_, let items): [list(from: lines, items: items)]
             case .table(_, let rows): [table(from: lines, rows: rows)]
+            case .image: []
             }
         }
         return joinRows(blocks)
@@ -111,14 +136,20 @@ enum PageLayout {
         for table in AlignedTables.find(in: free) {
             let box = table.box
             regions.removeAll { if case .paragraph(let paragraph) = $0 { box.contains(paragraph.center) } else { false } }
-            if regions.contains(where: { $0.box.midY < box.maxY && $0.box.midY > box.minY }) {
-                regions.insert(table, at: position(of: box, in: regions))
-            } else {
-                // Obok tabeli nic nie ma, więc dzieli ona stronę na część nad nią i pod nią.
-                regions = regions.filter { $0.box.midY > box.midY } + [table] + regions.filter { $0.box.midY <= box.midY }
-            }
+            regions = inserting(table, into: regions)
         }
         return regions
+    }
+
+    private static func inserting(_ region: LayoutRegion, into regions: [LayoutRegion]) -> [LayoutRegion] {
+        let box = region.box
+        if regions.contains(where: { $0.box.minY < box.maxY && $0.box.maxY > box.minY }) {
+            var regions = regions
+            regions.insert(region, at: position(of: box, in: regions))
+            return regions
+        }
+        // Obok nic nie ma, więc fragment dzieli stronę na część nad nim i pod nim.
+        return regions.filter { $0.box.midY > box.midY } + [region] + regions.filter { $0.box.midY <= box.midY }
     }
 
     /// Czy linia jest dalszym ciągiem ostatniego punktu: tuż pod nim i wcięta względem punktora.

@@ -50,7 +50,7 @@ struct MarkdownPane: View {
                     VStack(alignment: .leading, spacing: 10) {
                         pageMark(page.index + 1)
                         if showsRendered {
-                            RenderedMarkdown(text: item.text(of: page))
+                            RenderedMarkdown(text: item.text(of: page), images: page.images)
                         } else {
                             MarkdownSourceEditor(
                                 text: Binding(
@@ -184,9 +184,10 @@ private struct SlowStartNote: View {
     }
 }
 
-/// Prosty podgląd: nagłówki, listy, tabele i akapity. Pozostałe elementy pokazuje jako tekst.
+/// Prosty podgląd: nagłówki, listy, tabele, obrazy i akapity. Pozostałe elementy pokazuje jako tekst.
 struct RenderedMarkdown: View {
     let text: String
+    var images: [ExtractedImage] = []
 
     private var blocks: [String] {
         text.split(separator: /\n\s*\n/).map { $0.trimmingCharacters(in: .newlines) }
@@ -209,7 +210,9 @@ struct RenderedMarkdown: View {
             Text(inline(String(heading.2)))
                 .font(level == 1 ? .title.bold() : level == 2 ? .title2.weight(.semibold) : .headline)
                 .accessibilityAddTraits(.isHeader)
-        } else if let rows = tableRows(block) {
+        } else if let image = image(in: block) {
+            image
+        } else if let rows = tableRows(block) ?? htmlTableRows(block) {
             table(rows)
         } else if block.hasPrefix("<") {
             Text(block).font(.callout.monospaced())
@@ -224,12 +227,34 @@ struct RenderedMarkdown: View {
             ForEach(Array(rows.enumerated()), id: \.offset) { index, row in
                 GridRow {
                     ForEach(Array(row.enumerated()), id: \.offset) { _, cell in
-                        Text(inline(cell)).fontWeight(index == 0 ? .semibold : nil)
+                        let parts = split(cell)
+                        VStack(alignment: .leading, spacing: 4) {
+                            ForEach(parts.images, id: \.path) { PagePicture(image: $0, label: "Obraz").frame(maxWidth: 120, maxHeight: 90) }
+                            if !parts.text.isEmpty || parts.images.isEmpty {
+                                Text(inline(parts.text)).fontWeight(index == 0 ? .semibold : nil)
+                            }
+                        }
                     }
                 }
                 Divider()
             }
         }
+    }
+
+    /// Obrazy z komórki i tekst bez odnośników do nich.
+    private func split(_ cell: String) -> (images: [ExtractedImage], text: String) {
+        let found = images.filter { cell.contains("](\($0.path))") }
+        let text = found.reduce(cell) { text, image in
+            text.replacing(#/!\[[^\]]*\]\(([^)]+)\) ?/#) { $0.1 == image.path ? "" : String($0.0) }
+        }
+        return (found, text.trimmingCharacters(in: .whitespaces))
+    }
+
+    /// Obraz, jeśli fragment jest samym odnośnikiem do niego.
+    private func image(in block: String) -> PagePicture? {
+        guard let match = block.wholeMatch(of: /!\[([^\]]*)\]\(([^)]+)\)/),
+              let image = images.first(where: { $0.path == match.2 }) else { return nil }
+        return PagePicture(image: image, label: String(match.1))
     }
 
     /// Komórki tabeli Markdown bez wiersza oddzielającego nagłówek.
@@ -244,8 +269,43 @@ struct RenderedMarkdown: View {
         }
     }
 
+    /// Tabela HTML w postaci, w jakiej zapisuje ją konwersja. Inny HTML zostaje tekstem.
+    private func htmlTableRows(_ block: String) -> [[String]]? {
+        guard block.hasPrefix("<table>"), block.hasSuffix("</table>") else { return nil }
+        let rows = block.matches(of: /<tr>(.*?)<\/tr>/).map { row in
+            row.1.matches(of: /<t[hd]>(.*?)<\/t[hd]>/).map { cell in
+                String(cell.1).replacing(/<img src="([^"]+)" alt="([^"]*)">/) { "![\($0.2)](\($0.1))" }
+                    .replacing("&lt;", with: "<").replacing("&gt;", with: ">").replacing("&amp;", with: "&")
+            }
+        }
+        return rows.isEmpty ? nil : rows
+    }
+
     private func inline(_ text: String) -> AttributedString {
         (try? AttributedString(markdown: text, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)))
             ?? AttributedString(text)
+    }
+}
+
+private struct PagePicture: View {
+    let image: ExtractedImage
+    let label: String
+    @State private var picture: NSImage?
+
+    var body: some View {
+        Group {
+            if let picture {
+                Image(nsImage: picture)
+                    .resizable()
+                    .aspectRatio(contentMode: .fit)
+                    .frame(maxWidth: min(picture.size.width, 480), maxHeight: 360, alignment: .leading)
+            } else {
+                Color.clear.frame(height: 40)
+            }
+        }
+        .accessibilityElement()
+        .accessibilityAddTraits(.isImage)
+        .accessibilityLabel(label)
+        .task(id: image) { picture = NSImage(data: image.data) }
     }
 }

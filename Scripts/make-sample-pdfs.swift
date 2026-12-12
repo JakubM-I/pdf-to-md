@@ -25,7 +25,7 @@ make("umowa-najmu.pdf", ["Umowa najmu lokalu\n\n" + para, "Obowiązki Najemcy\n\
 make("zestawienie-kosztow.pdf", ["Zestawienie kosztów\n\n" + para], password: "test123")
 make("protokol-skan.pdf", ["Protokół zebrania\n\n" + para], scan: true)
 
-// Dokument z pełną strukturą: nagłówki, listy, dwie kolumny i tabela.
+// Dokument z pełną strukturą: nagłówki, listy, dwie kolumny, tabela i obraz.
 func makeStructured(_ name: String) {
     var box = CGRect(x: 0, y: 0, width: 595, height: 842)
     let pdf = CGContext(URL(fileURLWithPath: "\(dir)/\(name)") as CFURL, mediaBox: &box, nil)!
@@ -53,6 +53,12 @@ func makeStructured(_ name: String) {
             text(cell, bold: row == 0, x: rect.minX + 6, top: 585 + CGFloat(row) * 24, width: 138)
         }
     }
+    let picture = CGContext(data: nil, width: 600, height: 240, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+    for (index, height) in [90, 150, 210, 120, 180].enumerated() {
+        picture.setFillColor(CGColor(red: 0.1, green: 0.4 + CGFloat(index) * 0.1, blue: 0.7, alpha: 1))
+        picture.fill(CGRect(x: 20 + index * 116, y: 0, width: 96, height: height))
+    }
+    pdf.draw(picture.makeImage()!, in: CGRect(x: 60, y: 60, width: 200, height: 80))
     pdf.endPDFPage()
     pdf.closePDF()
 }

@@ -70,9 +70,7 @@ final class WorkspaceUITests: XCTestCase {
         convert()
         XCTAssertTrue(waitForSource().contains("zebrania"), sourceText ?? "")
         attachScreenshot("skan")
-        // Wiersz formularza podpisuje przycisk osobnym tekstem, więc przycisk nie ma nazwy.
-        app.popUpButtons.firstMatch.click()
-        app.menuItems["Nigdy"].click()
+        choose("Nigdy", in: 0)
         XCTAssertTrue(text(startingWith: "Brak tekstu na wybranych").waitForExistence(timeout: 60))
         XCTAssertFalse(app.toolbars.buttons["Eksportuj"].isEnabled)
     }
@@ -82,7 +80,7 @@ final class WorkspaceUITests: XCTestCase {
         addFile("struktura.pdf")
         convert()
         let source = waitForSource()
-        for part in ["# Raport o jakości wody", "## Metoda badań", "- pobranie próbek", "2. Pobór próbek", "| Duże | 7,2 |"] {
+        for part in ["# Raport o jakości wody", "## Metoda badań", "- pobranie próbek", "2. Pobór próbek", "| Duże | 7,2 |", "![Obraz 1](_assets/strona-1-obraz-1.png)"] {
             XCTAssertTrue(source.contains(part), "Brak „\(part)” w:\n\(source)")
         }
         attachScreenshot("struktura")
@@ -93,6 +91,12 @@ final class WorkspaceUITests: XCTestCase {
         preview.scroll(byDeltaX: 0, deltaY: -3000)
         Thread.sleep(forTimeInterval: 1)
         attachScreenshot("tabela, podgląd")
+        choose("HTML", in: 1)
+        XCTAssertTrue(waitForSource().contains("<tr><td>Duże</td><td>7,2</td>"), sourceText ?? "")
+        choose("Pomiń", in: 2)
+        XCTAssertTrue(waitUntil { !(self.sourceText ?? "_assets").contains("_assets") })
+        showPreview()
+        attachScreenshot("tabela HTML bez obrazu")
     }
 
     func testWarnsBeforeDiscardingEdits() {
@@ -129,19 +133,20 @@ final class WorkspaceUITests: XCTestCase {
     func testExportsToChosenFolder() {
         addFile("raport-jakosc-wody.pdf")
         addFile("umowa-najmu.pdf")
+        addFile("struktura.pdf")
         app.typeKey("r", modifierFlags: .command)
-        XCTAssertTrue(text(startingWith: "Gotowe 2 z 2").waitForExistence(timeout: 300))
+        XCTAssertTrue(text(startingWith: "Gotowe 3 z 3").waitForExistence(timeout: 300))
         app.typeKey("e", modifierFlags: .command)
         let choose = app.buttons["Wybierz…"]
         XCTAssertTrue(choose.waitForExistence(timeout: 5))
         choose.click()
         choosePath("\(samples)/eksport")
-        let export = app.buttons["Eksportuj 2 pliki"]
+        let export = app.buttons["Eksportuj 3 pliki"]
         XCTAssertTrue(export.waitForExistence(timeout: 5))
         XCTAssertTrue(waitUntil { export.isEnabled })
         attachScreenshot("arkusz eksportu")
         export.click()
-        XCTAssertTrue(text(startingWith: "Zapisano 2 pliki").waitForExistence(timeout: 10))
+        XCTAssertTrue(text(startingWith: "Zapisano 3 pliki").waitForExistence(timeout: 10))
     }
 
     func testDraggingSplitHandleResizesPanes() {
@@ -241,6 +246,12 @@ final class WorkspaceUITests: XCTestCase {
         sourceButton.click()
         XCTAssertTrue(app.textViews.firstMatch.waitForExistence(timeout: 5), "Brak źródła Markdown")
         return sourceText ?? ""
+    }
+
+    /// Wiersz formularza podpisuje przycisk osobnym tekstem, więc szukamy go po kolejności: OCR, Tabele, Obrazy.
+    private func choose(_ name: String, in picker: Int) {
+        app.popUpButtons.element(boundBy: picker).click()
+        app.menuItems[name].click()
     }
 
     private func showPreview() {

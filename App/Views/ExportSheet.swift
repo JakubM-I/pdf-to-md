@@ -129,7 +129,7 @@ struct ExportSheet: View {
         let didAccess = folder.startAccessingSecurityScopedResource()
         defer { if didAccess { folder.stopAccessingSecurityScopedResource() } }
         do {
-            let documents = chosen.map { MarkdownExporter.Document(name: $0.baseName, markdown: $0.markdown) }
+            let documents = chosen.map { MarkdownExporter.Document(name: $0.baseName, markdown: $0.markdown, images: $0.images) }
             exported = try MarkdownExporter().export(documents, to: folder, onConflict: conflictPolicy)
         } catch {
             errorMessage = "Nie udało się zapisać plików: \(error.localizedDescription)"
