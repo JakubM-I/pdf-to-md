@@ -88,6 +88,63 @@ import Testing
         #expect(markdown(lines, []) == expected)
     }
 
+    /// Układ typowej faktury: tabela bez ramek, pod nią podsumowanie, a obok nic.
+    @Test func findsTablesWithoutBorders() {
+        let lines = [
+            line("Nazwa", x: 30, y: 440, width: 40, size: 8), line("Ilość", x: 395, y: 440, width: 20, size: 8),
+            line("Cena", x: 440, y: 440, width: 30, size: 8), line("Kwota", x: 550, y: 440, width: 30, size: 8),
+            line("Abonament miesięczny", x: 30, y: 418, width: 158), line("1", x: 403, y: 418, width: 4),
+            line("18,70", x: 444, y: 418, width: 28), line("[1]", x: 472, y: 424, width: 6, size: 6), line("18,70 zł", x: 552, y: 418, width: 28),
+            line("sierpień", x: 30, y: 405, width: 60),
+            line("Suma", x: 305, y: 370, width: 35), line("18,70 zł", x: 552, y: 370, width: 28),
+            line("Do zapłaty", x: 305, y: 355, width: 50), line("18,70 zł", x: 552, y: 355, width: 28),
+            line("Uwagi pod tabelą.", x: 30, y: 300), line("Nabywca nad tabelą.", x: 250, y: 560),
+        ]
+        let regions = [LayoutRegion.paragraph(lines[0].box), .paragraph(lines[4].box), .paragraph(lines[14].box), .paragraph(lines[15].box)]
+        for found in [regions, []] {
+            #expect(markdown(lines, found) == """
+            Nabywca nad tabelą.
+
+            | Nazwa | Ilość | Cena | Kwota |
+            | --- | --- | --- | --- |
+            | Abonament miesięczny sierpień | 1 | 18,70[1] | 18,70 zł |
+
+            | Suma | 18,70 zł |
+            | --- | --- |
+            | Do zapłaty | 18,70 zł |
+
+            Uwagi pod tabelą.
+            """)
+        }
+    }
+
+    @Test func keepsProseColumnsOutOfTables() {
+        let prose = "Zwykłe zdanie w wąskiej szpalcie"
+        let lines = [0, 1, 2].flatMap { column in [0, 1, 2].map { line(prose, x: 50 + CGFloat(column) * 170, y: 200 - CGFloat($0) * 14, width: 150) } }
+        #expect(!markdown(lines, []).contains("|"))
+        // Dwa adresy obok siebie to też nie tabela.
+        let addresses = [line("Sprzedawca", y: 100), line("Nabywca", x: 300, y: 100), line("ul. Długa 1", y: 86), line("ul. Krótka 2", x: 300, y: 86)]
+        #expect(!markdown(addresses, []).contains("|"))
+    }
+
+    @Test func joinsLabelWithValueInTheSameRow() {
+        let lines = [line("Data wystawienia", y: 100, width: 60), line("1 sierpnia", x: 130, y: 100, width: 50), line("Termin", y: 80, width: 40)]
+        #expect(markdown(lines, lines.map { .paragraph($0.box) }) == "Data wystawienia 1 sierpnia\n\nTermin")
+    }
+
+    @Test func keepsContinuationInsideLastListItem() {
+        let items = [line("• Pierwszy", y: 100), line("• Drugi punkt jest", y: 86), line("dłuższy.", x: 56, y: 72), line("Po liście.", y: 58)]
+        let list = LayoutRegion.list(CGRect(x: 50, y: 86, width: 200, height: 25), items: [items[0].box, items[1].box])
+        for rest in [[LayoutRegion.paragraph(items[2].box), .paragraph(items[3].box)], []] {
+            #expect(markdown(items, [list] + rest) == "- Pierwszy\n- Drugi punkt jest dłuższy.\n\nPo liście.")
+        }
+    }
+
+    @Test func removesPageNumberFromSinglePage() {
+        let lines = [line("Treść dokumentu", y: 400), line("Strona 2 ma ważny opis", y: 60), line("www.przyklad.pl", y: 30), line("Strona 1 z 1", x: 400, y: 30)]
+        #expect(RunningHeaders.remove(from: [0: lines])[0]?.map(\.text) == ["Treść dokumentu", "Strona 2 ma ważny opis", "www.przyklad.pl"])
+    }
+
     @Test func joinsParagraphContinuedInNextColumn() {
         let lines = [line("Próbki pobie-", y: 100), line("rano rano.", x: 300, y: 200), line("Nowy akapit.", x: 300, y: 150), line("od małej", x: 300, y: 100)]
         #expect(markdown(lines, lines.map { .paragraph($0.box) }) == "Próbki pobierano rano.\n\nNowy akapit.\n\nod małej")

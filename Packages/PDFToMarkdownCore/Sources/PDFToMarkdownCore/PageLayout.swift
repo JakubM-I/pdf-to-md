@@ -9,6 +9,8 @@ struct TextLine: Equatable {
     var isBold = false
     /// Rozmiar oszacowany z obrazu (OCR), więc mniej dokładny niż odczytany z fontu.
     var isEstimated = false
+    /// Miejsce w tekście strony PDF. Linie z OCR go nie mają.
+    var range: NSRange?
 }
 
 /// Fragment strony wskazany przez analizę układu, w kolejności czytania.
@@ -42,11 +44,15 @@ enum PageLayout {
     /// Układa linie według fragmentów. Żadna linia nie ginie: to, czego analiza układu
     /// nie objęła, trafia do osobnych akapitów we właściwym miejscu strony.
     static func blocks(lines: [TextLine], regions: [LayoutRegion]) -> [PageBlock] {
-        var regions = regions
+        var regions = addingAlignedTables(to: regions, lines: lines)
         var assigned: [[TextLine]] = Array(repeating: [], count: regions.count)
         var missed: [TextLine] = []
         for line in lines {
-            let overlaps = regions.map { overlap(of: line.box, with: $0.box) }
+            // Przy remisie wygrywa tabela, bo fragment akapitu bywa szerszy niż jego treść.
+            let overlaps = regions.map { region in
+                let overlap = overlap(of: line.box, with: region.box)
+                return if case .table = region { overlap * 1.1 } else { overlap }
+            }
             if let best = overlaps.indices.max(by: { overlaps[$0] < overlaps[$1] }), overlaps[best] > 0.3 {
                 assigned[best].append(line)
             } else {
@@ -58,13 +64,24 @@ enum PageLayout {
             if let index = regions.indices.first(where: { continues(regions[$0], assigned[$0], with: line) }) {
                 assigned[index].append(line)
                 regions[index] = .paragraph(regions[index].box.union(line.box))
+            } else if let index = regions.indices.first(where: { continuesLastItem(of: regions[$0], assigned[$0], with: line) }),
+                      case .list(let box, let items) = regions[index] {
+                assigned[index].append(line)
+                regions[index] = .list(box.union(line.box), items: items)
             } else {
-                let position = position(of: line, in: regions)
+                let position = position(of: line.box, in: regions)
                 regions.insert(.paragraph(line.box), at: position)
                 assigned.insert([line], at: position)
             }
         }
-        return zip(regions, assigned).flatMap { region, lines -> [PageBlock] in
+        // Analiza układu oddaje czasem końcówkę ostatniego punktu jako osobny akapit.
+        for index in regions.indices.dropFirst() {
+            guard case .paragraph = regions[index], let first = rows(of: assigned[index]).first?.first,
+                  continuesLastItem(of: regions[index - 1], assigned[index - 1], with: first) else { continue }
+            assigned[index - 1] += assigned[index]
+            assigned[index] = []
+        }
+        let blocks = zip(regions, assigned).flatMap { region, lines -> [PageBlock] in
             guard !lines.isEmpty else { return [] }
             return switch region {
             case .paragraph: paragraphs(from: lines)
@@ -72,6 +89,42 @@ enum PageLayout {
             case .table(_, let rows): [table(from: lines, rows: rows)]
             }
         }
+        return joinRows(blocks)
+    }
+
+    /// Etykieta i wartość obok siebie to dla analizy układu dwa akapity. Zostają w jednym wierszu.
+    private static func joinRows(_ blocks: [PageBlock]) -> [PageBlock] {
+        blocks.reduce(into: []) { result, block in
+            if case .paragraph(let next) = block, case .paragraph(let previous)? = result.last,
+               isSameFont(previous[0], next[0]), rows(of: previous + next).count == 1 {
+                result[result.count - 1] = .paragraph(previous + next)
+            } else {
+                result.append(block)
+            }
+        }
+    }
+
+    private static func addingAlignedTables(to regions: [LayoutRegion], lines: [TextLine]) -> [LayoutRegion] {
+        let structures = regions.filter { if case .paragraph = $0 { false } else { true } }
+        let free = lines.filter { line in !structures.contains { overlap(of: line.box, with: $0.box) > 0.3 } }
+        var regions = regions
+        for table in AlignedTables.find(in: free) {
+            let box = table.box
+            regions.removeAll { if case .paragraph(let paragraph) = $0 { box.contains(paragraph.center) } else { false } }
+            if regions.contains(where: { $0.box.midY < box.maxY && $0.box.midY > box.minY }) {
+                regions.insert(table, at: position(of: box, in: regions))
+            } else {
+                // Obok tabeli nic nie ma, więc dzieli ona stronę na część nad nią i pod nią.
+                regions = regions.filter { $0.box.midY > box.midY } + [table] + regions.filter { $0.box.midY <= box.midY }
+            }
+        }
+        return regions
+    }
+
+    /// Czy linia jest dalszym ciągiem ostatniego punktu: tuż pod nim i wcięta względem punktora.
+    private static func continuesLastItem(of region: LayoutRegion, _ lines: [TextLine], with line: TextLine) -> Bool {
+        guard case .list = region, let start = lines.map(\.box.minX).min(), line.box.minX > start + 3 else { return false }
+        return continues(.paragraph(region.box), lines, with: line)
     }
 
     /// Czy linia leży tuż pod ostatnią linią akapitu, w tej samej kolumnie.
@@ -82,10 +135,16 @@ enum PageLayout {
     }
 
     /// Miejsce za wszystkimi fragmentami powyżej w tej samej kolumnie, ale po kolumnach z lewej strony.
-    private static func position(of line: TextLine, in regions: [LayoutRegion]) -> Int {
-        let above = regions.lastIndex { $0.box.minY >= line.box.midY && sharesColumn($0.box, line.box) }
+    private static func position(of box: CGRect, in regions: [LayoutRegion]) -> Int {
+        let above = regions.lastIndex { $0.box.minY >= box.midY && sharesColumn($0.box, box) }
         var position = above.map { $0 + 1 } ?? 0
-        while position < regions.count, regions[position].box.maxX <= line.box.minX { position += 1 }
+        while position < regions.count {
+            let next = regions[position]
+            // Tabela leżąca wyżej zwykle zamyka część strony, nawet jeśli jest węższa.
+            let isTableAbove = if case .table = next { next.box.minY >= box.midY } else { false }
+            guard next.box.maxX <= box.minX || isTableAbove else { break }
+            position += 1
+        }
         return position
     }
 
@@ -93,7 +152,7 @@ enum PageLayout {
     static func rows(of lines: [TextLine]) -> [[TextLine]] {
         var rows: [[TextLine]] = []
         for line in lines.sorted(by: { $0.box.midY > $1.box.midY }) {
-            if let first = rows.last?.first, abs(first.box.midY - line.box.midY) < min(first.box.height, line.box.height) * 0.5 {
+            if let first = rows.last?.first, isSameRow(first.box, line.box) {
                 rows[rows.count - 1].append(line)
             } else {
                 rows.append([line])
@@ -102,10 +161,21 @@ enum PageLayout {
         return rows.map { $0.sorted { $0.box.minX < $1.box.minX } }
     }
 
+    /// Indeks górny jest niższy i leży wyżej, więc liczy się wspólna wysokość, a nie środek.
+    private static func isSameRow(_ first: CGRect, _ second: CGRect) -> Bool {
+        min(first.maxY, second.maxY) - max(first.minY, second.minY) > min(first.height, second.height) * 0.5
+    }
+
     /// Tekst z zachowanym podziałem na wiersze.
     static func text(of lines: [TextLine]) -> String {
         rows(of: lines)
-            .map { $0.map { $0.text.trimmingCharacters(in: .whitespaces) }.joined(separator: " ") }
+            .map { row in
+                row.enumerated().map { index, line in
+                    // PDF bywa pocięty w środku zdania, np. przed kropką po przypisie.
+                    let isGlued = index > 0 && !line.isEstimated && line.box.minX - row[index - 1].box.maxX < line.fontSize * 0.1
+                    return (index == 0 || isGlued ? "" : " ") + line.text.trimmingCharacters(in: .whitespaces)
+                }.joined()
+            }
             .joined(separator: "\n")
     }
 

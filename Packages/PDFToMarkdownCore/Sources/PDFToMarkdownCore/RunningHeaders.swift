@@ -24,8 +24,15 @@ public enum RunningHeaders {
             (offset: page, element: rows.map { $0.map(\.text).joined(separator: " ") })
         })
         return Dictionary(uniqueKeysWithValues: rows.map { page, rows in
-            (page, rows.enumerated().filter { removed[page]?.contains($0.offset) != true }.flatMap(\.element))
+            (page, rows.enumerated().filter { removed[page]?.contains($0.offset) != true }.flatMap { index, row in
+                // Numer strony poznajemy po treści, także w dokumencie z jedną stroną.
+                index < edgeDepth || index >= rows.count - edgeDepth ? row.filter { !isPageNumber($0.text) } : row
+            })
         })
+    }
+
+    private static func isPageNumber(_ text: String) -> Bool {
+        text.wholeMatch(of: /\s*(?:strona|str\.|page)\s*\d+\s*(?:(?:z|of|\/)\s*\d+)?\s*/.ignoresCase()) != nil
     }
 
     private static func runningLines(in pages: [(offset: Int, element: [String])]) -> [Int: Set<Int>] {

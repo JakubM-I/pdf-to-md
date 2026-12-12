@@ -13,11 +13,17 @@ enum PDFTextReader {
 
     static func lines(of page: PDFPage) -> [TextLine] {
         guard let all = page.selection(for: page.bounds(for: box)) else { return [] }
-        return all.selectionsByLine().compactMap { line(from: $0, on: page) }
+        return all.selectionsByLine().flatMap { selection -> [TextLine] in
+            let ranges = (0..<selection.numberOfTextRanges(on: page)).map { selection.range(at: $0, on: page) }
+            guard ranges.count == 1, let line = line(from: selection, range: ranges[0], on: page) else {
+                return line(from: selection, range: nil, on: page).map { [$0] } ?? []
+            }
+            // Szeroki odstęp oddziela kolumny tabeli albo szpalty, a nie słowa.
+            return cut(line, on: page) { $1.minX - $0.maxX > line.fontSize * 1.5 }
+        }
     }
 
     /// Dzieli linię, która przechodzi przez kilka fragmentów układu, np. sąsiednie kolumny.
-    /// Gdy po podziale nie zgadza się tekst, zostawia linię w całości.
     static func split(_ line: TextLine, at regions: [CGRect], on page: PDFPage) -> [TextLine] {
         let crossed = regions
             .filter { $0.minY < line.box.midY && $0.maxY > line.box.midY }
@@ -25,18 +31,51 @@ enum PDFTextReader {
             .sorted { $0.minX < $1.minX }
         guard crossed.count > 1 else { return [line] }
         let borders = zip(crossed, crossed.dropFirst()).map { ($0.maxX + $1.minX) / 2 }
-        let edges = [line.box.minX - 1] + borders + [line.box.maxX + 1]
-        let toPage = page.transform(for: box).inverted()
-        let parts = zip(edges, edges.dropFirst()).compactMap { left, right -> TextLine? in
-            guard right > left else { return nil }
-            let part = CGRect(x: left, y: line.box.minY, width: right - left, height: line.box.height)
-            return page.selection(for: part.applying(toPage)).flatMap { self.line(from: $0, on: page) }
-        }
-        let letters = { (text: String) in text.filter { !$0.isWhitespace } }
-        return letters(parts.map(\.text).joined()) == letters(line.text) ? parts : [line]
+        return cut(line, on: page) { previous, next in borders.contains { previous.midX < $0 && next.midX > $0 } }
     }
 
-    private static func line(from selection: PDFSelection, on page: PDFPage) -> TextLine? {
+    /// Tnie linię między słowami, dla których `isBorder` zwraca prawdę. Żaden znak nie ginie.
+    private static func cut(_ line: TextLine, on page: PDFPage, where isBorder: (CGRect, CGRect) -> Bool) -> [TextLine] {
+        guard let range = line.range, page.rotation == 0, let string = page.string as NSString?,
+              NSMaxRange(range) <= string.length else { return [line] }
+        let toView = page.transform(for: box)
+        // PDFKit dolicza do ramki linii odstęp aż do następnej kolumny, więc szerokość bierzemy ze słów.
+        // `characterBounds(at:)` się nie nadaje, bo numeruje znaki inaczej niż `string`.
+        var parts: [(range: NSRange, box: CGRect)] = []
+        var previous: CGRect?
+        for word in words(of: string, in: range) {
+            guard let bounds = page.selection(for: word)?.bounds(for: page).applying(toView), !bounds.isEmpty else { return [line] }
+            if let previous, !isBorder(previous, bounds) {
+                parts[parts.count - 1].range = NSUnionRange(parts[parts.count - 1].range, word)
+                parts[parts.count - 1].box = parts[parts.count - 1].box.union(bounds)
+            } else {
+                parts.append((word, bounds))
+            }
+            previous = bounds
+        }
+        let lines = parts.compactMap { part -> TextLine? in
+            var line = page.selection(for: part.range).flatMap { self.line(from: $0, range: part.range, on: page) }
+            line?.box = part.box
+            return line
+        }
+        let letters = { (text: String) in text.filter { !$0.isWhitespace } }
+        return letters(lines.map(\.text).joined()) == letters(line.text) ? lines : [line]
+    }
+
+    private static func words(of string: NSString, in range: NSRange) -> [NSRange] {
+        var words: [NSRange] = []
+        var position = range.location
+        while position < NSMaxRange(range) {
+            let rest = NSRange(location: position, length: NSMaxRange(range) - position)
+            let space = string.rangeOfCharacter(from: .whitespacesAndNewlines, range: rest)
+            let end = space.location == NSNotFound ? NSMaxRange(range) : space.location
+            if end > position { words.append(NSRange(location: position, length: end - position)) }
+            position = space.location == NSNotFound ? end : NSMaxRange(space)
+        }
+        return words
+    }
+
+    private static func line(from selection: PDFSelection, range: NSRange?, on page: PDFPage) -> TextLine? {
         let text = (selection.string ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return nil }
         let box = selection.bounds(for: page).applying(page.transform(for: box))
@@ -58,7 +97,8 @@ enum PDFTextReader {
             box: box,
             // Niektóre pliki podają font 1 pt powiększony macierzą. Wtedy mówi o nim wysokość linii.
             fontSize: (height * 0.5...height * 2).contains(size) ? size : height,
-            isBold: boldCount * 10 >= text.count * 8
+            isBold: boldCount * 10 >= text.count * 8,
+            range: range
         )
     }
 }
