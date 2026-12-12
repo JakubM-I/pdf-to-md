@@ -14,7 +14,7 @@ struct DocumentView: View {
         if case .locked(let wrongPassword) = item.status {
             UnlockView(item: item, wrongPassword: wrongPassword)
         } else {
-            HSplitView {
+            SplitPanes {
                 PDFPane(
                     url: item.url,
                     password: item.password,
@@ -25,11 +25,9 @@ struct DocumentView: View {
                 }
                 .onHover { if $0 { activePane = .pdf } }
                 .accessibilityLabel("Oryginał PDF")
-                .frame(minWidth: 240, maxWidth: .infinity, maxHeight: .infinity)
-
+            } trailing: {
                 MarkdownPane(item: item, visiblePage: $visiblePage, isActive: activePane == .markdown)
                     .onHover { if $0 { activePane = .markdown } }
-                    .frame(minWidth: 280, maxWidth: .infinity, maxHeight: .infinity)
             }
         }
     }

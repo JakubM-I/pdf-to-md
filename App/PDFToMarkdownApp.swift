@@ -10,9 +10,13 @@ struct PDFToMarkdownApp: App {
         Window("PDF to Markdown", id: "main") {
             ContentView()
                 .environment(model)
-                .frame(minWidth: 900, minHeight: 560)
+                .frame(minWidth: 1000, minHeight: 560)
         }
-        .defaultSize(width: 1280, height: 800)
+        .defaultWindowPlacement { _, context in
+            // Na małym ekranie okno ma się zmieścić w całości.
+            let available = context.defaultDisplay.visibleRect.size
+            return WindowPlacement(size: CGSize(width: min(1280, available.width), height: min(800, available.height)))
+        }
         .commands {
             CommandGroup(replacing: .newItem) {
                 Button("Dodaj pliki…") { model.isImporting = true }
