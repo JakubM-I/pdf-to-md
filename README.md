@@ -25,6 +25,13 @@ make test      # testy logiki konwersji
 make run       # buduje i uruchamia aplikację
 ```
 
+## Testy
+
+Testy logiki (`make test`) działają w tle. Testy interfejsu (`make uitest`) przejmują mysz i klawiaturę,
+więc uruchamia je GitHub Actions po każdym pushu, a zrzuty ekranu trafiają do artefaktu `zrzuty`.
+Korzystają z plików generowanych przez `Scripts/make-sample-pdfs.swift`. Repozytorium jest publiczne,
+więc prawdziwych dokumentów do niego nie dodajemy.
+
 Plik `.xcodeproj` nie jest w repozytorium. Źródłem prawdy jest `project.yml`,
 a projekt generujemy ponownie po każdej zmianie struktury (nowe pliki, ustawienia, targety).
 
@@ -34,6 +41,7 @@ a projekt generujemy ponownie po każdej zmianie struktury (nowe pliki, ustawien
 App/Model/                   Kolejka plików, opcje i przebieg konwersji
 App/Views/                   Widoki SwiftUI według projektów z MagicPath
 Packages/PDFToMarkdownCore/  Logika konwersji jako pakiet Swift, testowana bez UI
+UITests/                     Testy interfejsu (XCUITest)
 design/                      Zasady pracy z projektami z MagicPath
 docs/                        Analizy i dokumentacja
 project.yml                  Definicja projektu Xcode (XcodeGen)

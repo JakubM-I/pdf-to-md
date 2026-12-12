@@ -4,7 +4,9 @@ export DEVELOPER_DIR
 SCHEME := PDFToMarkdown
 DERIVED := build/DerivedData
 
-.PHONY: project build test test-core open run clean
+SAMPLES := /Users/Shared/pdf-to-md-uitests
+
+.PHONY: project build test test-core uitest open run clean
 
 project: ## Generuje PDFToMarkdown.xcodeproj z project.yml
 	xcodegen generate
@@ -17,6 +19,14 @@ test-core: ## Testy pakietu PDFToMarkdownCore
 	swift test --package-path Packages/PDFToMarkdownCore
 
 test: test-core
+
+# Przejmuje mysz i klawiaturę, dlatego na co dzień uruchamiamy to w GitHub Actions.
+uitest: project ## Testy interfejsu na przykładowych plikach PDF
+	rm -rf $(SAMPLES) build/UITests.xcresult
+	mkdir -p $(SAMPLES)/eksport
+	swift Scripts/make-sample-pdfs.swift $(SAMPLES)
+	xcodebuild -project $(SCHEME).xcodeproj -scheme $(SCHEME) -derivedDataPath $(DERIVED) \
+		-resultBundlePath build/UITests.xcresult test
 
 open: project ## Otwiera projekt w Xcode
 	open $(SCHEME).xcodeproj

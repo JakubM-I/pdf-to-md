@@ -6,6 +6,8 @@ Natywna aplikacja macOS (SwiftUI) konwertująca PDF na Markdown. Komunikacja z u
 
 - `make project`: regeneracja `PDFToMarkdown.xcodeproj` z `project.yml`. Uruchamiaj po dodaniu lub usunięciu plików i zmianie ustawień. Nie edytuj `.xcodeproj` ręcznie, bo nie jest w gicie.
 - `make test`: testy pakietu `PDFToMarkdownCore` (Swift Testing, `swift test`).
+- `make uitest`: testy interfejsu. Przejmują mysz i klawiaturę, więc nie uruchamiaj ich lokalnie. Robi to GitHub Actions (`.github/workflows/tests.yml`).
+- Do publicznego repozytorium nie dodawaj prawdziwych dokumentów PDF, tylko generowane.
 - `make build`: build aplikacji przez `xcodebuild`.
 - `Makefile` ustawia `DEVELOPER_DIR` na `/Applications/Xcode.app`, więc działa także wtedy, gdy `xcode-select` wskazuje na Command Line Tools.
 

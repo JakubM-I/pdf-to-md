@@ -48,12 +48,28 @@ targets:
         CODE_SIGN_IDENTITY: "-"
         ENABLE_HARDENED_RUNTIME: YES
 
+  PDFToMarkdownUITests:
+    type: bundle.ui-testing
+    platform: macOS
+    sources:
+      - UITests
+    dependencies:
+      - target: PDFToMarkdown
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.jakubmusialowski.PDFToMarkdownUITests
+        GENERATE_INFOPLIST_FILE: YES
+        CODE_SIGN_IDENTITY: "-"
+
 schemes:
   PDFToMarkdown:
     build:
       targets:
         PDFToMarkdown: all
+        PDFToMarkdownUITests: [test]
     run:
       config: Debug
     test:
       config: Debug
+      targets:
+        - PDFToMarkdownUITests
