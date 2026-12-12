@@ -2,6 +2,22 @@ import Foundation
 import Testing
 @testable import PDFToMarkdownCore
 
+/// Maszyny w GitHub Actions: na macOS 27 rozpoznawanie tekstu Vision zgłasza tam błąd, a na macOS 26
+/// gubi całe linie skanu. Poza maszyną wirtualną żaden test nie jest pomijany.
+private enum Machine {
+    static let isVirtual: Bool = {
+        var value: Int32 = 0, size = MemoryLayout<Int32>.size
+        return sysctlbyname("kern.hv_vmm_present", &value, &size, nil, 0) == 0 && value == 1
+    }()
+
+    static func canRecognizeText() async -> Bool {
+        guard isVirtual else { return true }
+        guard let url = try? SamplePDF.make(scan: true, pages: [{ $0.text("Tekst", size: 20, top: 100) }]) else { return false }
+        defer { try? FileManager.default.removeItem(at: url) }
+        return await (try? VisionEngine().convert(url, options: .init())) != nil
+    }
+}
+
 /// Pełna konwersja z prawdziwym modelem Vision. Pierwsze uruchomienie wczytuje model i trwa dłużej.
 @Suite(.serialized) struct VisionEngineTests {
     private let engine = VisionEngine()
@@ -55,7 +71,8 @@ import Testing
         return try await engine.convert(url, options: options).markdown
     }
 
-    @Test func convertsDigitalPageExactly() async throws {
+    @Test(.enabled("Vision nie działa na tej maszynie") { await Machine.canRecognizeText() })
+    func convertsDigitalPageExactly() async throws {
         #expect(try await convert(SamplePDF.make(pages: [Self.report])) == Self.expected)
     }
 
@@ -67,7 +84,8 @@ import Testing
         }
     }
 
-    @Test func readsScanWithStructure() async throws {
+    @Test(.disabled(if: Machine.isVirtual, "OCR na maszynie wirtualnej gubi linie"))
+    func readsScanWithStructure() async throws {
         let markdown = try await convert(SamplePDF.make(scan: true, pages: [Self.report]))
         // OCR myli pojedyncze znaki, więc porównujemy układ, a nie litery.
         let shape = { (text: String) in
@@ -80,7 +98,8 @@ import Testing
         #expect(markdown.contains("Raport o jakości wody"))
     }
 
-    @Test func respectsOCRMode() async throws {
+    @Test(.enabled("Vision nie działa na tej maszynie") { await Machine.canRecognizeText() })
+    func respectsOCRMode() async throws {
         let scan = { try SamplePDF.make(scan: true, pages: [{ $0.text("Protokół zebrania mieszkańców", size: 20, top: 100) }]) }
         #expect(try await convert(scan(), ConversionOptions(ocr: .never)) == "")
         #expect(try await convert(scan()).contains("zebrania"))
@@ -88,7 +107,8 @@ import Testing
         #expect(try await convert(digital, ConversionOptions(ocr: .always)).contains("dokumentu"))
     }
 
-    @Test func returnsNothingForBlankPage() async throws {
+    @Test(.enabled("Vision nie działa na tej maszynie") { await Machine.canRecognizeText() })
+    func returnsNothingForBlankPage() async throws {
         #expect(try await convert(SamplePDF.make(pages: [{ (_: SamplePDF) in }])) == "")
     }
 }

@@ -40,7 +40,7 @@ public struct VisionEngine: ConversionEngine {
                 }
             } catch {
                 // Bez analizy układu nadal mamy tekst. Skan bez niej byłby pusty, więc zgłaszamy błąd.
-                guard !digital.isEmpty, !Task.isCancelled else { throw error }
+                guard !digital.isEmpty || options.ocr == .never, !Task.isCancelled else { throw error }
                 lines[index] = digital
             }
             onProgress(position + 1, indices.count)

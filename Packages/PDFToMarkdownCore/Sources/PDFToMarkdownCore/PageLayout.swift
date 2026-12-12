@@ -44,21 +44,22 @@ enum PageLayout {
     static func blocks(lines: [TextLine], regions: [LayoutRegion]) -> [PageBlock] {
         var regions = regions
         var assigned: [[TextLine]] = Array(repeating: [], count: regions.count)
+        var missed: [TextLine] = []
         for line in lines {
             let overlaps = regions.map { overlap(of: line.box, with: $0.box) }
             if let best = overlaps.indices.max(by: { overlaps[$0] < overlaps[$1] }), overlaps[best] > 0.3 {
                 assigned[best].append(line)
-                continue
-            }
-            let position = regions.firstIndex { $0.box.maxY < line.box.midY && sharesColumn($0.box, line.box) }
-                ?? regions.count
-            // Kolejna linia tego samego akapitu dołącza do poprzedniej.
-            if position > 0, case .paragraph(let box) = regions[position - 1], let last = assigned[position - 1].last,
-               sharesColumn(box, line.box), isSameFont(last, line),
-               last.box.minY - line.box.maxY < line.box.height * 0.8, last.box.minY > line.box.minY {
-                assigned[position - 1].append(line)
-                regions[position - 1] = .paragraph(box.union(line.box))
             } else {
+                missed.append(line)
+            }
+        }
+        // Od góry, żeby kolejne linie mogły dołączać do poprzednich.
+        for line in rows(of: missed).flatMap(\.self) {
+            if let index = regions.indices.first(where: { continues(regions[$0], assigned[$0], with: line) }) {
+                assigned[index].append(line)
+                regions[index] = .paragraph(regions[index].box.union(line.box))
+            } else {
+                let position = position(of: line, in: regions)
                 regions.insert(.paragraph(line.box), at: position)
                 assigned.insert([line], at: position)
             }
@@ -71,6 +72,21 @@ enum PageLayout {
             case .table(_, let rows): [table(from: lines, rows: rows)]
             }
         }
+    }
+
+    /// Czy linia leży tuż pod ostatnią linią akapitu, w tej samej kolumnie.
+    private static func continues(_ region: LayoutRegion, _ lines: [TextLine], with line: TextLine) -> Bool {
+        guard case .paragraph = region, let last = lines.min(by: { $0.box.minY < $1.box.minY }) else { return false }
+        return sharesColumn(last.box, line.box) && isSameFont(last, line)
+            && last.box.minY > line.box.minY && last.box.minY - line.box.maxY < line.box.height * 0.8
+    }
+
+    /// Miejsce za wszystkimi fragmentami powyżej w tej samej kolumnie, ale po kolumnach z lewej strony.
+    private static func position(of line: TextLine, in regions: [LayoutRegion]) -> Int {
+        let above = regions.lastIndex { $0.box.minY >= line.box.midY && sharesColumn($0.box, line.box) }
+        var position = above.map { $0 + 1 } ?? 0
+        while position < regions.count, regions[position].box.maxX <= line.box.minX { position += 1 }
+        return position
     }
 
     /// Linie na tej samej wysokości tworzą jeden wiersz, od lewej do prawej.

@@ -73,6 +73,21 @@ import Testing
         #expect(markdown([line("sam", y: 10)], []) == "sam")
     }
 
+    /// Układ z macOS 26, gdzie Vision pominął lewą kolumnę i część prawej.
+    @Test func keepsColumnsApartWhenRegionsAreMissing() {
+        let left = (0..<4).map { line("lewa \($0)", x: 60, y: 408 - CGFloat($0) * 14) }
+        let right = (0..<4).map { line("prawa \($0)", x: 310, y: 408 - CGFloat($0) * 14) }
+        let top = line("Nad kolumnami.", x: 60, y: 459, width: 450), bottom = line("Pod kolumnami.", x: 60, y: 300, width: 450)
+        let expected = "Nad kolumnami.\n\nlewa 0 lewa 1 lewa 2 lewa 3\n\nprawa 0 prawa 1 prawa 2 prawa 3\n\nPod kolumnami."
+        let lines = [top] + left + right + [bottom]
+        let partOfRight = LayoutRegion.paragraph(right[0].box.union(right[1].box)), partOfLeft = LayoutRegion.paragraph(left[0].box.union(left[1].box))
+        let outer = [LayoutRegion.paragraph(top.box), .paragraph(bottom.box)]
+        for found in [[partOfRight], [partOfLeft], [partOfLeft, partOfRight], []] {
+            #expect(markdown(lines, [outer[0]] + found + [outer[1]]) == expected)
+        }
+        #expect(markdown(lines, []) == expected)
+    }
+
     @Test func joinsParagraphContinuedInNextColumn() {
         let lines = [line("Próbki pobie-", y: 100), line("rano rano.", x: 300, y: 200), line("Nowy akapit.", x: 300, y: 150), line("od małej", x: 300, y: 100)]
         #expect(markdown(lines, lines.map { .paragraph($0.box) }) == "Próbki pobierano rano.\n\nNowy akapit.\n\nod małej")
