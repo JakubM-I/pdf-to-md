@@ -70,7 +70,8 @@ final class WorkspaceUITests: XCTestCase {
         convert()
         XCTAssertTrue(waitForSource().contains("zebrania"), sourceText ?? "")
         attachScreenshot("skan")
-        app.popUpButtons["OCR"].click()
+        // Wiersz formularza podpisuje przycisk osobnym tekstem, więc przycisk nie ma nazwy.
+        app.popUpButtons.firstMatch.click()
         app.menuItems["Nigdy"].click()
         XCTAssertTrue(text(startingWith: "Brak tekstu na wybranych").waitForExistence(timeout: 60))
         XCTAssertFalse(app.toolbars.buttons["Eksportuj"].isEnabled)
@@ -86,6 +87,8 @@ final class WorkspaceUITests: XCTestCase {
         }
         attachScreenshot("struktura")
         app.radioButtons["Podgląd"].click()
+        XCTAssertTrue(text(startingWith: "Metoda badań").waitForExistence(timeout: 5))
+        XCTAssertTrue(text(startingWith: "Temperatura").exists)
         attachScreenshot("struktura, podgląd")
     }
 

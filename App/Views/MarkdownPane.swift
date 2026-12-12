@@ -184,7 +184,7 @@ private struct SlowStartNote: View {
     }
 }
 
-/// Prosty podgląd: nagłówki, listy i akapity. Pozostałe elementy pokazuje jako tekst.
+/// Prosty podgląd: nagłówki, listy, tabele i akapity. Pozostałe elementy pokazuje jako tekst.
 struct RenderedMarkdown: View {
     let text: String
 
@@ -209,11 +209,38 @@ struct RenderedMarkdown: View {
             Text(inline(String(heading.2)))
                 .font(level == 1 ? .title.bold() : level == 2 ? .title2.weight(.semibold) : .headline)
                 .accessibilityAddTraits(.isHeader)
-        } else if block.hasPrefix("|") || block.hasPrefix("<") {
+        } else if let rows = tableRows(block) {
+            table(rows)
+        } else if block.hasPrefix("<") {
             Text(block).font(.callout.monospaced())
         } else {
-            Text(inline(block.replacing(#/(?m)^[-*] /#, with: "•  ")))
+            Text(inline(block.replacing(#/(?m)^( *)[-*] /#) { "\($0.1)•  " }))
                 .lineSpacing(3)
+        }
+    }
+
+    private func table(_ rows: [[String]]) -> some View {
+        Grid(alignment: .topLeading, horizontalSpacing: 16, verticalSpacing: 6) {
+            ForEach(Array(rows.enumerated()), id: \.offset) { index, row in
+                GridRow {
+                    ForEach(Array(row.enumerated()), id: \.offset) { _, cell in
+                        Text(inline(cell)).fontWeight(index == 0 ? .semibold : nil)
+                    }
+                }
+                Divider()
+            }
+        }
+    }
+
+    /// Komórki tabeli Markdown bez wiersza oddzielającego nagłówek.
+    private func tableRows(_ block: String) -> [[String]]? {
+        var lines = block.components(separatedBy: "\n")
+        guard lines.count > 1, lines.allSatisfy({ $0.hasPrefix("|") }), lines[1].wholeMatch(of: /[|:\- ]+/) != nil else { return nil }
+        lines.remove(at: 1)
+        return lines.map { line in
+            line.replacing("\\|", with: "\u{0}").split(separator: "|", omittingEmptySubsequences: false)
+                .dropFirst().dropLast()
+                .map { $0.replacing("\u{0}", with: "|").trimmingCharacters(in: .whitespaces) }
         }
     }
 
